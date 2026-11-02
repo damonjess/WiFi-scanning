@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Lock
@@ -34,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.damon.wifiaudit.map.MapViewModel
+import com.damon.wifiaudit.ui.dashboard.LiveDashboardScreen
 import com.damon.wifiaudit.ui.map.MapTabScreen
 import com.damon.wifiaudit.ui.map.OsmMapScreen
 import com.damon.wifiaudit.ui.map.ScanLocationTarget
@@ -111,41 +113,48 @@ fun AppRoot() {
                 NavigationBarItem(
                     selected = selectedIndex == 0,
                     onClick = { selectedIndex = 0 },
-                    icon = { Icon(Icons.Default.WifiTethering, contentDescription = "Scan") },
-                    label = { Text("Scan") },
+                    icon = { Icon(Icons.Default.Dashboard, contentDescription = "Dashboard") },
+                    label = { Text("Dashboard") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 1,
                     onClick = { selectedIndex = 1 },
-                    icon = { Icon(Icons.Default.Lan, contentDescription = "LAN") },
-                    label = { Text("LAN") },
+                    icon = { Icon(Icons.Default.WifiTethering, contentDescription = "Scan") },
+                    label = { Text("Scan") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 2,
                     onClick = { selectedIndex = 2 },
-                    icon = { Icon(Icons.Default.History, contentDescription = "History") },
-                    label = { Text("History") },
+                    icon = { Icon(Icons.Default.Lan, contentDescription = "LAN") },
+                    label = { Text("LAN") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 3,
                     onClick = { selectedIndex = 3 },
-                    icon = { Icon(Icons.Default.Map, contentDescription = "Map") },
-                    label = { Text("Map") },
+                    icon = { Icon(Icons.Default.History, contentDescription = "History") },
+                    label = { Text("History") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 4,
                     onClick = { selectedIndex = 4 },
-                    icon = { Icon(Icons.Default.Security, contentDescription = "Rules") },
-                    label = { Text("Rules") },
+                    icon = { Icon(Icons.Default.Map, contentDescription = "Map") },
+                    label = { Text("Map") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 5,
                     onClick = { selectedIndex = 5 },
+                    icon = { Icon(Icons.Default.Security, contentDescription = "Rules") },
+                    label = { Text("Rules") },
+                    colors = navColors()
+                )
+                NavigationBarItem(
+                    selected = selectedIndex == 6,
+                    onClick = { selectedIndex = 6 },
                     icon = { Icon(Icons.Default.Radar, contentDescription = "Targets") },
                     label = { Text("Targets") },
                     colors = navColors()
@@ -156,12 +165,13 @@ fun AppRoot() {
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             when (selectedIndex) {
-                0 -> UnifiedScanScreen(
+                0 -> LiveDashboardScreen()
+                1 -> UnifiedScanScreen(
                     onWifiClick = { bssid -> detailTarget = bssid to "WIFI" },
                     onBleClick = { mac -> detailTarget = mac to "BLE" }
                 )
-                1 -> NetworkScannerScreen()
-                2 -> HistoryScreen(
+                2 -> NetworkScannerScreen()
+                3 -> HistoryScreen(
                     onViewScanLocation = { target ->
                         mapTarget = null
                         scanLocationTarget = target
@@ -170,15 +180,15 @@ fun AppRoot() {
                         detailTarget = macAddress to type
                     }
                 )
-                3 -> {
+                4 -> {
                     MapTabScreen(
                         onNavigateToDevice = { mac, type ->
                             detailTarget = mac to type
                         }
                     )
                 }
-                4 -> RulesScreen()
-                5 -> TargetedDevicesScreen(
+                5 -> RulesScreen()
+                6 -> TargetedDevicesScreen(
                     onOpenDeviceDetails = { mac, type ->
                         detailTarget = mac to type
                     }
