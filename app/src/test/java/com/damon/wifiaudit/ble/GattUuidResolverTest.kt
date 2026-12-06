@@ -11,15 +11,43 @@ class GattUuidResolverTest {
     @Test
     fun vendorSpecificRangeIsNotLabeledAsBluetoothSig() {
         assertEquals(
-            "Vendor-specific Service (0xFFF0)",
+            "Vendor-specific Service (0xFFF3)",
+            GattUuidResolver.serviceFallbackName(
+                uuid("0000fff3-0000-1000-8000-00805f9b34fb")
+            )
+        )
+        assertEquals(
+            "Vendor-specific Characteristic (0xFFF4)",
+            GattUuidResolver.characteristicFallbackName(
+                uuid("0000fff4-0000-1000-8000-00805f9b34fb")
+            )
+        )
+    }
+
+    @Test
+    fun knownUartAndFirmwareUpdateProfilesHaveReadableNames() {
+        assertEquals(
+            "Vendor UART Service",
             GattUuidResolver.serviceFallbackName(
                 uuid("0000fff0-0000-1000-8000-00805f9b34fb")
             )
         )
         assertEquals(
-            "Vendor-specific Characteristic (0xFFF1)",
+            "Vendor UART Notify",
             GattUuidResolver.characteristicFallbackName(
                 uuid("0000fff1-0000-1000-8000-00805f9b34fb")
+            )
+        )
+        assertEquals(
+            "TI OAD Firmware Update",
+            GattUuidResolver.serviceFallbackName(
+                uuid("f000ffc0-0451-4000-b000-000000000000")
+            )
+        )
+        assertEquals(
+            "TI OAD Image Identify",
+            GattUuidResolver.characteristicFallbackName(
+                uuid("f000ffc1-0451-4000-b000-000000000000")
             )
         )
     }

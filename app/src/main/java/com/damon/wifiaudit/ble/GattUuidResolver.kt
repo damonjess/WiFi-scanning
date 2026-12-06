@@ -15,8 +15,8 @@ object GattUuidResolver {
     private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 
     /**
-     * Converts a Bluetooth Base UUID to its 16-bit assigned-number form;
-     * custom and vendor UUIDs remain in full canonical form.
+     * Converts a Bluetooth Base UUID to its 16-bit short form; custom and
+     * vendor UUIDs remain in full canonical form.
      */
     fun normalize(uuid: UUID): String {
         val value = uuid.toString().lowercase()
@@ -51,6 +51,8 @@ object GattUuidResolver {
      * Bluetooth SIG/company mapping, and finally a clear category label.
      */
     suspend fun resolveServiceName(uuid: UUID, db: AppDatabase): String {
+        val local = BleUuidResolver.serviceName(uuid)
+        if (local != "Unknown Service") return local
         return db.standardGattUuidDao().lookupName(normalize(uuid), "service")
             ?: serviceFallbackName(uuid)
     }
@@ -60,6 +62,8 @@ object GattUuidResolver {
      * built-in Bluetooth SIG mapping, and finally a clear category label.
      */
     suspend fun resolveCharacteristicName(uuid: UUID, db: AppDatabase): String {
+        val local = BleUuidResolver.characteristicName(uuid)
+        if (local != "Unknown Characteristic") return local
         return db.standardGattUuidDao().lookupName(normalize(uuid), "characteristic")
             ?: characteristicFallbackName(uuid)
     }

@@ -136,7 +136,8 @@ fun GattAnalysisPanel(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "R read · W write · N notify/indicate. Security labels describe " +
-                        "GATT properties; Android does not expose authentication requirements.",
+                        "GATT properties; Android does not expose authentication requirements.\n" +
+                        "Decoded values use known GATT formats; vendor payloads are shown as raw bytes.",
                     fontSize = 10.sp,
                     color = TextMuted
                 )
@@ -513,7 +514,10 @@ private fun InteractiveCharacteristicRow(
 
                 // Value display
                 characteristic.value?.let { bytes ->
-                    ValueDisplay(bytes = bytes)
+                    ValueDisplay(
+                        bytes = bytes,
+                        decodedValue = characteristic.decodedValue
+                    )
                 } ?: Text(
                     text = "No data read yet",
                     fontSize = 12.sp,
@@ -650,7 +654,7 @@ private fun ActionButton(label: String, color: Color, enabled: Boolean = true, o
 }
 
 @Composable
-private fun ValueDisplay(bytes: ByteArray) {
+private fun ValueDisplay(bytes: ByteArray, decodedValue: String?) {
     val hex = bytes.asSequence().joinToString(" ") { "%02X".format(it) }
     val ascii = bytes.asSequence()
         .map { if (it.toInt() in 32..126) it.toInt().toChar() else '.' }
@@ -663,6 +667,31 @@ private fun ValueDisplay(bytes: ByteArray) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = if (decodedValue != null) "DECODED" else "RAW VALUE",
+                fontSize = 9.sp,
+                color = TextMuted,
+                fontWeight = FontWeight.Bold
+            )
+            if (decodedValue != null) {
+                Text(
+                    text = decodedValue,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF81C784),
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            } else {
+                Text(
+                    text = "No readable decoder for these bytes. For vendor data, use Notify while changing one control at a time.",
+                    fontSize = 11.sp,
+                    color = TextMuted,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "HEX",
                 fontSize = 9.sp,

@@ -1,13 +1,39 @@
 package com.damon.wifiaudit.ble
 
 import android.content.Context
+import com.damon.wifiaudit.R
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 object BleUuidResolver {
 
     private var companyIdsLoaded = false
     private val companyIdsMap = HashMap<Int, String>()
+
+    private var gattNamesLoaded = false
+    private val loadedServices = HashMap<String, String>()
+    private val loadedCharacteristics = HashMap<String, String>()
+    private val loadedDescriptors = HashMap<String, String>()
+
+    /**
+     * Short, device-facing names for UUIDs that are widely reused by vendors
+     * but are not part of the Bluetooth SIG GATT database. These are role
+     * hints, not a claim that every device uses the UUID the same way.
+     */
+    private val vendorServiceNames = mapOf(
+        "FFF0" to "Vendor UART Service",
+        "FFE0" to "Vendor UART Service",
+        "F000FFC0-0451-4000-B000-000000000000" to "TI OAD Firmware Update"
+    )
+    private val vendorCharacteristicNames = mapOf(
+        "FFF1" to "Vendor UART Notify",
+        "FFF2" to "Vendor UART Write",
+        "FFE1" to "Vendor UART Data",
+        "F000FFC1-0451-4000-B000-000000000000" to "TI OAD Image Identify",
+        "F000FFC2-0451-4000-B000-000000000000" to "TI OAD Image Block",
+        "F000FFC5-0451-4000-B000-000000000000" to "TI OAD Control"
+    )
 
     /**
      * Loads the full Bluetooth SIG Company Identifier list (4,000+ entries)
@@ -29,6 +55,38 @@ object BleUuidResolver {
         } catch (e: Exception) {
             // Fallback: the hardcoded entries below still work
             companyIdsLoaded = true
+        }
+    }
+
+    /**
+     * Loads the bundled Bluetooth SIG GATT name table (services,
+     * characteristics and descriptors). The complete table is generated from
+     * the public bluetooth-numbers-database project; the hardcoded maps in this
+     * file remain as an offline fallback.
+     */
+    fun initGattNames(context: Context) {
+        if (gattNamesLoaded) return
+        gattNamesLoaded = true
+        try {
+            val text = context.resources.openRawResource(R.raw.gatt_names)
+                .bufferedReader()
+                .use { it.readText() }
+            val root = JSONObject(text)
+            loadNames(root.optJSONObject("services"), loadedServices)
+            loadNames(root.optJSONObject("characteristics"), loadedCharacteristics)
+            loadNames(root.optJSONObject("descriptors"), loadedDescriptors)
+        } catch (_: Exception) {
+            // The built-in maps below still provide the common names.
+        }
+    }
+
+    private fun loadNames(source: JSONObject?, target: MutableMap<String, String>) {
+        if (source == null) return
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val name = source.optString(key).trim()
+            if (key.isNotBlank() && name.isNotBlank()) target[key] = name
         }
     }
 
@@ -206,7 +264,7 @@ object BleUuidResolver {
         "2A4C" to "Boot Keyboard Input",
         "2A4A" to "HID Information",
         "2A4F" to "Boot Keyboard Output",
-        "2A50" to "Boot Mouse Input",
+        "2A33" to "Boot Mouse Input",
         "2A53" to "RSC Measurement",
         "2A54" to "RSC Feature",
         "2A5C" to "CSC Measurement",
@@ -233,11 +291,16 @@ object BleUuidResolver {
         "2A0A" to "Exact Time 256",
         "2A0C" to "Exact Time 100",
         "2A2F" to "Alert Status",
-        "2A3F" to "Unread Alert Status",
-        "2A40" to "New Alert",
-        "2A41" to "Supported New Alert Category",
-        "2A42" to "Supported Unread Alert Category",
-        "2A45" to "Alert Notification Control Point",
+        "2A3F" to "Alert Status",
+        "2A40" to "Ringer Control Point",
+        "2A41" to "Ringer Setting",
+        "2A42" to "Alert Category ID Bit Mask",
+        "2A43" to "Alert Category ID",
+        "2A44" to "Alert Notification Control Point",
+        "2A45" to "Unread Alert Status",
+        "2A46" to "New Alert",
+        "2A47" to "Supported New Alert Category",
+        "2A48" to "Supported Unread Alert Category",
         "8EC90001" to "DFU Control",
         "8EC90002" to "DFU Packet"
     )
@@ -471,18 +534,25 @@ object BleUuidResolver {
     // ============ API ============
     
     fun serviceName(uuid: UUID): String {
-        val short = shortUuid(uuid)
-        return services[short] ?: "Unknown Service"
+        val key = lookupKey(uuid)
+        return vendorServiceNames[key] ?: loadedServices[key] ?: services[key] ?: "Unknown Service"
     }
 
     fun characteristicName(uuid: UUID): String {
-        val short = shortUuid(uuid)
-        return characteristics[short] ?: "Unknown Characteristic"
+        val key = lookupKey(uuid)
+        return vendorCharacteristicNames[key] ?: loadedCharacteristics[key]
+            ?: characteristics[key] ?: "Unknown Characteristic"
     }
 
     fun descriptorName(uuid: UUID): String {
-        val short = shortUuid(uuid)
-        return descriptors[short] ?: "Unknown Descriptor"
+        val key = lookupKey(uuid)
+        return loadedDescriptors[key] ?: descriptors[key] ?: "Unknown Descriptor"
+    }
+
+    /** Standard 16-bit UUIDs use their short form; custom UUIDs use the full key. */
+    private fun lookupKey(uuid: UUID): String {
+        val value = uuid.toString().uppercase()
+        return if (isStandardUuid(uuid)) value.substring(4, 8) else value
     }
 
     fun companyName(id: Int): String {

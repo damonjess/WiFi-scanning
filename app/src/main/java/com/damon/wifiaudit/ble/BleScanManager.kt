@@ -126,8 +126,9 @@ class BleScanManager(private val context: Context) {
     /** Caller must have already confirmed BLUETOOTH_SCAN (API31+) / ACCESS_FINE_LOCATION (pre-31). */
     @SuppressLint("MissingPermission")
     fun startScan() {
-        // Load the full company ID database on first scan
+        // Load the full company and GATT name databases on first scan
         BleUuidResolver.initCompanyIds(context)
+        BleUuidResolver.initGattNames(context)
 
         val scanner = bluetoothAdapter?.bluetoothLeScanner ?: return
         if (_isScanning.value) return

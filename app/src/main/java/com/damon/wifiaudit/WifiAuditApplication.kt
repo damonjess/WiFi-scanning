@@ -5,11 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import com.damon.wifiaudit.ble.BleUuidResolver
 import com.damon.wifiaudit.ble.ProximityMonitorService
 
 class WifiAuditApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        BleUuidResolver.initGattNames(this)
         createNotificationChannels()
     }
 

@@ -51,7 +51,18 @@ object BleGattDecoder {
                     decodeAppearance(raw)
                 } else null
             }
-            "2A1C", "2A6E" -> { // Temperature Measurement / Temperature Type
+            "2A04" -> decodeConnectionParameters(bytes)
+            "2A05" -> decodeServiceChanged(bytes)
+            "2A09" -> decodeDayOfWeek(bytes)
+            "2A0F" -> decodeLocalTimeInfo(bytes)
+            "2A38" -> decodeBodySensorLocation(bytes)
+            "2A50" -> decodePnpId(bytes)
+            "2A77" -> decodeIrradiance(bytes)
+            "2A79", "2A7A" -> decodeCentiCelsius(bytes)
+            "2A1C" -> { // Temperature Measurement (flags + mantissa + exponent)
+                decodeTemperatureMeasurement(bytes)
+            }
+            "2A6E" -> { // Temperature (sint16, 0.01 °C)
                 decodeTemperature(bytes)
             }
             "2A6F" -> { // Humidity
@@ -75,13 +86,16 @@ object BleGattDecoder {
             "2A2B" -> { // Current Time
                 decodeCurrentTime(bytes)
             }
-            "2A46" -> { // Blood Pressure Measurement
+            "2A35" -> { // Blood Pressure Measurement
                 decodeBloodPressure(bytes)
+            }
+            "2A46" -> { // New Alert
+                decodeNewAlert(bytes)
             }
             "2A53" -> { // RSC Measurement
                 decodeRscMeasurement(bytes)
             }
-            "2A89" -> { // Weight Measurement
+            "2A9D" -> { // Weight Measurement
                 decodeWeightMeasurement(bytes)
             }
             else -> {
@@ -122,6 +136,11 @@ object BleGattDecoder {
     }
 
     private fun decodeTemperature(bytes: ByteArray): String? {
+        if (bytes.size < 2) return null
+        return String.format(Locale.US, "%.2f °C", int16Le(bytes, 0) / 100.0)
+    }
+
+    private fun decodeTemperatureMeasurement(bytes: ByteArray): String? {
         if (bytes.size < 4) return null
         return try {
             val flags = bytes[0].toInt() and 0xFF
@@ -135,6 +154,112 @@ object BleGattDecoder {
             val unit = if (isFahrenheit) "°F" else "°C"
             String.format(Locale.US, "%.1f %s", temp, unit)
         } catch (_: Exception) { null }
+    }
+
+    private fun decodeConnectionParameters(bytes: ByteArray): String? {
+        if (bytes.size < 8) return null
+        val min = uint16Le(bytes, 0) * 1.25
+        val max = uint16Le(bytes, 2) * 1.25
+        val latency = uint16Le(bytes, 4)
+        val timeout = uint16Le(bytes, 6) * 10
+        return String.format(
+            Locale.US,
+            "Interval %.0f-%.0f ms, latency %d, timeout %d ms",
+            min, max, latency, timeout
+        )
+    }
+
+    private fun decodeServiceChanged(bytes: ByteArray): String? {
+        if (bytes.size < 4) return null
+        return String.format(
+            Locale.US,
+            "Handles 0x%04X-0x%04X",
+            uint16Le(bytes, 0),
+            uint16Le(bytes, 2)
+        )
+    }
+
+    private fun decodeDayOfWeek(bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val names = arrayOf("Unknown", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        val day = bytes[0].toInt() and 0xFF
+        return names.getOrNull(day) ?: "Unknown ($day)"
+    }
+
+    private fun decodeLocalTimeInfo(bytes: ByteArray): String? {
+        if (bytes.size < 2) return null
+        val totalMinutes = int16Le(bytes, 0) * 15
+        val sign = if (totalMinutes < 0) "-" else "+"
+        val absolute = kotlin.math.abs(totalMinutes)
+        return String.format(Locale.US, "UTC%s%02d:%02d", sign, absolute / 60, absolute % 60)
+    }
+
+    private fun decodeBodySensorLocation(bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        return when (bytes[0].toInt() and 0xFF) {
+            0 -> "Other"
+            1 -> "Chest"
+            2 -> "Wrist"
+            3 -> "Finger"
+            4 -> "Hand"
+            5 -> "Ear lobe"
+            6 -> "Foot"
+            else -> "Unknown"
+        }
+    }
+
+    private fun decodePnpId(bytes: ByteArray): String? {
+        if (bytes.size < 7) return null
+        val source = when (bytes[0].toInt() and 0xFF) {
+            1 -> "Bluetooth SIG"
+            2 -> "USB-IF"
+            else -> "Vendor source ${bytes[0].toInt() and 0xFF}"
+        }
+        return String.format(
+            Locale.US,
+            "%s vendor 0x%04X, product 0x%04X, version 0x%04X",
+            source,
+            uint16Le(bytes, 1),
+            uint16Le(bytes, 3),
+            uint16Le(bytes, 5)
+        )
+    }
+
+    private fun decodeIrradiance(bytes: ByteArray): String? {
+        if (bytes.size < 2) return null
+        return String.format(Locale.US, "%.1f W/m²", uint16Le(bytes, 0) / 10.0)
+    }
+
+    private fun decodeCentiCelsius(bytes: ByteArray): String? {
+        if (bytes.size < 2) return null
+        return String.format(Locale.US, "%.2f °C", int16Le(bytes, 0) / 100.0)
+    }
+
+    private fun decodeNewAlert(bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val category = when (bytes[0].toInt() and 0xFF) {
+            0 -> "Simple Alert"
+            1 -> "Email"
+            2 -> "News"
+            3 -> "Call"
+            4 -> "Missed Call"
+            5 -> "SMS/MMS"
+            6 -> "Voice Mail"
+            7 -> "Schedule"
+            8 -> "High Priority Alert"
+            9 -> "Instant Message"
+            else -> "Alert category ${bytes[0].toInt() and 0xFF}"
+        }
+        val count = if (bytes.size >= 2) bytes[1].toInt() and 0xFF else null
+        return if (count != null) "$category, $count new" else category
+    }
+
+    private fun uint16Le(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun int16Le(bytes: ByteArray, offset: Int): Int {
+        val value = uint16Le(bytes, offset)
+        return if (value and 0x8000 != 0) value or -0x10000 else value
     }
 
     private fun decodeHeartRate(bytes: ByteArray): String? {
@@ -178,13 +303,22 @@ object BleGattDecoder {
     }
 
     private fun decodeBloodPressure(bytes: ByteArray): String? {
-        if (bytes.size < 7) return null
+        if (bytes.size < 5) return null
         val flags = bytes[0].toInt() and 0xFF
         val isKpa = (flags and 0x01) != 0
-        val sys = ((bytes[1].toInt() and 0xFF) or ((bytes[2].toInt() and 0xFF) shl 8)).toFloat() / 1000f
-        val dia = ((bytes[3].toInt() and 0xFF) or ((bytes[4].toInt() and 0xFF) shl 8)).toFloat() / 1000f
+        val sys = sfloat(uint16Le(bytes, 1))
+        val dia = sfloat(uint16Le(bytes, 3))
         val unit = if (isKpa) "kPa" else "mmHg"
         return String.format(Locale.US, "%.0f/%.0f %s", sys, dia, unit)
+    }
+
+    /** IEEE-11073 SFLOAT: 4-bit signed exponent + 12-bit signed mantissa. */
+    private fun sfloat(raw: Int): Double {
+        val mantissa = raw and 0x0FFF
+        val signedMantissa = if (mantissa and 0x0800 != 0) mantissa - 0x1000 else mantissa
+        val exponent = raw shr 12
+        val signedExponent = if (exponent and 0x8 != 0) exponent - 16 else exponent
+        return signedMantissa * Math.pow(10.0, signedExponent.toDouble())
     }
 
     private fun decodeRscMeasurement(bytes: ByteArray): String? {
