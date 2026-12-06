@@ -281,11 +281,17 @@ class WardrivingService : Service() {
                     SurveillanceDeviceWatchdog.classifyBle(d.deviceName, vendor)?.let { (d.deviceName ?: d.macAddress) to it }
                 }
 
-                newMatches.forEach { (label, match) ->
-                    if (alertedDevices.add(label)) {
-                        showWatchdogNotification(match.category.label, label)
+                // LOW findings (for example a Starlink dish) are informational,
+                // not alerts. Only actionable findings interrupt the user, and
+                // the notification names the exact reason so a router is never
+                // presented as a camera without evidence.
+                newMatches
+                    .filter { (_, match) -> match.severity != SurveillanceDeviceWatchdog.Severity.LOW }
+                    .forEach { (label, match) ->
+                        if (alertedDevices.add(label)) {
+                            showWatchdogNotification(match, label)
+                        }
                     }
-                }
 
                 android.util.Log.d("WardrivingService", "Committing cycle: ${snapshot.wifiResults.size} WiFi, ${snapshot.bleDevices.size} BLE at ${loc.latitude}, ${loc.longitude}")
                 coordinator.commitCycle(
@@ -308,17 +314,36 @@ class WardrivingService : Service() {
         }
     }
 
-    private fun showWatchdogNotification(category: String, deviceLabel: String) {
+    private fun showWatchdogNotification(
+        match: SurveillanceDeviceWatchdog.Match,
+        deviceLabel: String
+    ) {
         val channelId = "watchdog_alerts"
         val channel = NotificationChannel(channelId, "Watchdog Alerts", NotificationManager.IMPORTANCE_HIGH)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 
+        // Tapping the alert opens the app so the user can inspect the scan.
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                this,
+                0,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("$category detected")
-            .setContentText(deviceLabel)
+            .setContentTitle("${match.category.label} detected")
+            .setContentText("$deviceLabel • ${match.matchedOn}")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$deviceLabel\nReason: ${match.matchedOn}")
+            )
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .apply { contentIntent?.let { setContentIntent(it) } }
             .build()
 
         getSystemService(NotificationManager::class.java).notify(deviceLabel.hashCode(), notification)

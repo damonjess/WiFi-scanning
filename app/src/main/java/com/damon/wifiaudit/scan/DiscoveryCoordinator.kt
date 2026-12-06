@@ -194,7 +194,10 @@ class DiscoveryCoordinator(private val context: Context) {
                             "_printer._tcp.", "_ipp._tcp.", "_airplay._tcp.",
                             "_googlecast._tcp.", "_smb._tcp.", "_ssh._tcp.",
                             "_airprint._tcp.", "_esphomelib._tcp.", "_homekit._tcp.",
-                            "_matter._tcp.", "_hap._tcp.", "_raop._tcp."
+                            "_matter._tcp.", "_hap._tcp.", "_raop._tcp.",
+                            "_privet._tcp.", "_spotify-connect._tcp.", "_sonos._tcp.",
+                            "_roku-rcp._tcp.", "_amzn-wplay._tcp.", "_xbox._tcp.",
+                            "_nvstream._tcp.", "_companion-link._tcp.", "_ipps._tcp."
                         )
                         serviceTypes.forEach { type ->
                             launch {

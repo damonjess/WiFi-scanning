@@ -293,18 +293,28 @@ fun MapTabScreen(
             }
         }
 
-        // --- COMPACT LEGEND (top-right, below top bar) ---
+        // --- COMPACT LEGEND (bottom-left, clear of the filter card) ---
         CompactLegend(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 136.dp, end = 16.dp)
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 24.dp)
+        )
+
+        // OSM tile usage policy requires visible attribution.
+        Text(
+            text = "© OpenStreetMap contributors",
+            fontSize = 9.sp,
+            color = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = 4.dp)
         )
 
         // --- RIGHT CONTROLS ---
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 16.dp, top = 160.dp, bottom = 180.dp),
+                .padding(end = 16.dp, top = 160.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MapControlButton(Icons.Default.MyLocation) {

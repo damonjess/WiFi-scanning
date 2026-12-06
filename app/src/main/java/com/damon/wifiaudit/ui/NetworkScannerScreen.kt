@@ -1,17 +1,16 @@
 package com.damon.wifiaudit.ui
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,6 +23,7 @@ import com.damon.wifiaudit.watchdog.SurveillanceDeviceWatchdog
 fun NetworkScannerScreen(viewModel: NetworkViewModel = viewModel()) {
     val isScanning by viewModel.isScanning.collectAsState()
     val devices by viewModel.discoveredDevices.collectAsState()
+    val progress by viewModel.progress.collectAsState()
     var selectedDevice by remember { mutableStateOf<NetworkViewModel.NetworkDevice?>(null) }
 
     Column(
@@ -36,42 +36,49 @@ fun NetworkScannerScreen(viewModel: NetworkViewModel = viewModel()) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Local Network",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${devices.size} devices discovered",
+                    text = if (isScanning) {
+                        val (scanned, total) = progress
+                        if (total > 0) "Scanning $scanned of $total hosts…" else "Starting scan…"
+                    } else {
+                        "${devices.size} devices discovered"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             if (isScanning) {
-                val infiniteTransition = rememberInfiniteTransition(label = "scanning")
-                val rotation by infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1000, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "rotation"
-                )
-                Icon(
-                    Icons.Default.Search,
-                    contentDescription = "Scanning",
-                    modifier = Modifier.rotate(rotation),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                FilledTonalButton(onClick = { viewModel.stopScan() }) {
+                    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Stop")
+                }
             } else {
                 Button(onClick = { viewModel.startScan() }) {
                     Icon(Icons.Default.Search, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Scan")
+                    Text(if (devices.isEmpty()) "Scan" else "Rescan")
                 }
+            }
+        }
+
+        if (isScanning) {
+            Spacer(modifier = Modifier.height(12.dp))
+            val (scanned, total) = progress
+            if (total > 0) {
+                LinearProgressIndicator(
+                    progress = { scanned.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
 

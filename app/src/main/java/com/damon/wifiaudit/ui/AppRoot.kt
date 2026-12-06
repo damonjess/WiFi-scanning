@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -114,49 +117,49 @@ fun AppRoot() {
                     selected = selectedIndex == 0,
                     onClick = { selectedIndex = 0 },
                     icon = { Icon(Icons.Default.Dashboard, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard") },
+                    label = { NavLabel("Home") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 1,
                     onClick = { selectedIndex = 1 },
                     icon = { Icon(Icons.Default.WifiTethering, contentDescription = "Scan") },
-                    label = { Text("Scan") },
+                    label = { NavLabel("Scan") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 2,
                     onClick = { selectedIndex = 2 },
                     icon = { Icon(Icons.Default.Lan, contentDescription = "LAN") },
-                    label = { Text("LAN") },
+                    label = { NavLabel("LAN") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 3,
                     onClick = { selectedIndex = 3 },
                     icon = { Icon(Icons.Default.History, contentDescription = "History") },
-                    label = { Text("History") },
+                    label = { NavLabel("History") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 4,
                     onClick = { selectedIndex = 4 },
                     icon = { Icon(Icons.Default.Map, contentDescription = "Map") },
-                    label = { Text("Map") },
+                    label = { NavLabel("Map") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 5,
                     onClick = { selectedIndex = 5 },
                     icon = { Icon(Icons.Default.Security, contentDescription = "Rules") },
-                    label = { Text("Rules") },
+                    label = { NavLabel("Rules") },
                     colors = navColors()
                 )
                 NavigationBarItem(
                     selected = selectedIndex == 6,
                     onClick = { selectedIndex = 6 },
                     icon = { Icon(Icons.Default.Radar, contentDescription = "Targets") },
-                    label = { Text("Targets") },
+                    label = { NavLabel("Targets") },
                     colors = navColors()
                 )
             }
@@ -290,6 +293,22 @@ fun LockScreen(onUnlock: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun NavLabel(text: String) {
+    // Seven destinations leave roughly 50dp per item on a phone. Keep the
+    // label on one line instead of letting "Dashboard" wrap to two lines and
+    // push the navigation bar taller.
+    Text(
+        text = text,
+        fontSize = 10.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

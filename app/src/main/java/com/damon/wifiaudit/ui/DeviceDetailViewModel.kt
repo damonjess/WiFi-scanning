@@ -104,7 +104,11 @@ class DeviceDetailViewModel(
 
         _state.value = _state.value.copy(
             isConnectable = parsed.isConnectable,
-            txPower = parsed.txPowerLevel ?: _state.value.txPower
+            txPower = parsed.txPowerLevel
+                // ScanRecord reports TX_POWER_NOT_PRESENT as Int.MIN_VALUE.
+                // Never surface that sentinel (or an implausible value) as dBm.
+                ?.takeIf { it in -127..20 }
+                ?: _state.value.txPower
         )
         updateClassification()
     }
