@@ -248,7 +248,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             HeatmapPoint(
                 x = ((it.longitude!! - minLon) / lonRange).toFloat(),
                 y = (1.0 - (it.latitude!! - minLat) / latRange).toFloat(),
-                rssi = it.signalStrength, type = it.category, mac = it.macAddress, deviceName = it.deviceName,
+                rssi = it.signalStrength ?: -100, type = it.category, mac = it.macAddress, deviceName = it.deviceName,
                 timestamp = it.lastSeen, latitude = it.latitude, longitude = it.longitude
             )
         }

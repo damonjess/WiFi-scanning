@@ -25,7 +25,7 @@
 
     <application
         android:name=".WifiAuditApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -45,11 +45,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <service
-            android:name=".scan.WifiRfScanService"
-            android:foregroundServiceType="location"
-            android:exported="false" />
 
         <service
             android:name=".scan.WardrivingService"

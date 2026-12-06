@@ -4,20 +4,18 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.damon.wifiaudit.data.AppDatabase
-import com.damon.wifiaudit.data.TargetDevice
 import com.damon.wifiaudit.data.WardrivingRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-import kotlinx.coroutines.Dispatchers
-
 class BleScanViewModel(application: Application) : AndroidViewModel(application) {
 
     private val scanManager = BleScanManager(application)
-    private val targetDao = AppDatabase.getInstance(application).targetDeviceDao()
+    private val repository = WardrivingRepository(AppDatabase.getInstance(application))
 
     val isScanning: StateFlow<Boolean> = scanManager.isScanning
 
@@ -26,7 +24,8 @@ class BleScanViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        // Asynchronously classify and save targets to DB on Dispatchers.IO with throttling
+        // Classify and persist targets on Dispatchers.IO, throttled per device.
+        // This path works without a GPS fix, unlike the geotagged sighting write.
         viewModelScope.launch(Dispatchers.IO) {
             val processedMacs = mutableMapOf<String, Long>()
             scanManager.devices.collect { map ->
@@ -39,29 +38,19 @@ class BleScanViewModel(application: Application) : AndroidViewModel(application)
                         if (classification != null) {
                             processedMacs[mac] = now
                             try {
-                                val existing = targetDao.getDevice(mac)
-                                if (existing == null) {
-                                    targetDao.upsert(
-                                        TargetDevice(
-                                            macAddress = mac,
-                                            deviceName = classification.label,
-                                            category = classification.category,
-                                            signalStrength = device.rssi,
-                                            firstSeen = now,
-                                            lastSeen = now,
-                                            latitude = null,
-                                            longitude = null
-                                        )
-                                    )
-                                } else {
-                                    targetDao.upsert(
-                                        existing.copy(
-                                            lastSeen = now,
-                                            signalStrength = device.rssi
-                                        )
-                                    )
-                                }
-                            } catch (_: Exception) { }
+                                repository.processAndSaveTargetDevice(
+                                    macAddress = mac,
+                                    deviceName = classification.label,
+                                    category = classification.category,
+                                    rssi = device.rssi,
+                                    latitude = null,
+                                    longitude = null,
+                                    vendor = classification.vendor ?: device.vendorName,
+                                    source = "BLE"
+                                )
+                            } catch (e: Exception) {
+                                android.util.Log.w("BleScanViewModel", "Failed to persist target $mac", e)
+                            }
                         }
                     }
                 }

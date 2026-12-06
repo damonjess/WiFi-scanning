@@ -78,7 +78,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
             locationId = -1L,
             macAddress = macAddress,
             name = deviceName,
-            rssi = signalStrength,
+            rssi = signalStrength ?: -100,
             latitude = latitude ?: 0.0,
             longitude = longitude ?: 0.0,
             timestamp = lastSeen,

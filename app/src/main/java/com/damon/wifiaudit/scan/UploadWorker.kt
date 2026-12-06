@@ -41,7 +41,15 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private suspend fun uploadPayload(context: Context, payload: String): Boolean = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences("wifi_audit_settings", Context.MODE_PRIVATE)
-        val serverUrlStr = prefs.getString("upload_server_url", "https://httpbin.org/post") ?: "https://httpbin.org/post"
+        val serverUrlStr = prefs.getString("upload_server_url", "")?.trim().orEmpty()
+
+        // No endpoint configured (the default): keep everything on-device and
+        // consume the queued payload. Scan data must never be posted to a
+        // third-party host just because a URL was not supplied.
+        if (serverUrlStr.isEmpty()) {
+            Log.i("UploadWorker", "No upload endpoint configured - queued payload kept local")
+            return@withContext true
+        }
 
         try {
             val url = URL(serverUrlStr)

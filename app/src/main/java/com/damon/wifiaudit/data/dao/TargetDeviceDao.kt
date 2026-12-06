@@ -20,4 +20,10 @@ interface TargetDeviceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(device: TargetDevice)
+
+    @Query("DELETE FROM targeted_devices WHERE macAddress = :mac")
+    suspend fun delete(mac: String)
+
+    @Query("DELETE FROM targeted_devices")
+    suspend fun deleteAll()
 }

@@ -88,27 +88,53 @@ class WardrivingRepository(
         locationDao.deleteById(locationId)
     }
 
+    /**
+     * Inserts or refreshes a target. Re-sightings refresh the label, category
+     * and vendor so a device that was previously misclassified (or anonymous)
+     * is corrected instead of being frozen at its first observation.
+     *
+     * @param rssi null when the capture path has no radio reading (LAN/ARP).
+     * @param source capture path: "BLE", "WIFI" or "LAN".
+     */
     suspend fun processAndSaveTargetDevice(
         macAddress: String,
         deviceName: String,
         category: String,
-        rssi: Int,
+        rssi: Int?,
         latitude: Double?,
-        longitude: Double?
+        longitude: Double?,
+        vendor: String? = null,
+        source: String = "BLE"
     ) {
+        val now = System.currentTimeMillis()
         val existing = targetDao.getDevice(macAddress)
         if (existing != null) {
             targetDao.upsert(
                 existing.copy(
-                    lastSeen = System.currentTimeMillis(),
-                    signalStrength = rssi,
+                    deviceName = deviceName.ifBlank { existing.deviceName },
+                    category = category,
+                    lastSeen = now,
+                    signalStrength = rssi ?: existing.signalStrength,
                     latitude = latitude ?: existing.latitude,
-                    longitude = longitude ?: existing.longitude
+                    longitude = longitude ?: existing.longitude,
+                    vendor = vendor ?: existing.vendor,
+                    source = source
                 )
             )
         } else {
             targetDao.upsert(
-                TargetDevice(macAddress, deviceName, category, rssi, System.currentTimeMillis(), System.currentTimeMillis(), latitude, longitude)
+                TargetDevice(
+                    macAddress = macAddress,
+                    deviceName = deviceName.ifBlank { "Identified $category" },
+                    category = category,
+                    signalStrength = rssi,
+                    firstSeen = now,
+                    lastSeen = now,
+                    latitude = latitude,
+                    longitude = longitude,
+                    source = source,
+                    vendor = vendor
+                )
             )
         }
     }

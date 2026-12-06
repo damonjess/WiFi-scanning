@@ -2,14 +2,13 @@ package com.damon.wifiaudit.scan
 
 import android.net.wifi.ScanResult
 import com.damon.wifiaudit.ble.BleDeviceInfo
+import com.damon.wifiaudit.ble.TargetClassifier
 import com.damon.wifiaudit.data.BleSighting
 import com.damon.wifiaudit.data.LocationFix
 import com.damon.wifiaudit.data.WardrivingRepository
 import com.damon.wifiaudit.data.WifiSighting
 import com.damon.wifiaudit.vendor.DeviceModelLookup
 import com.damon.wifiaudit.vendor.OuiVendorLookup
-
-import com.damon.wifiaudit.ble.TargetClassifier
 
 class ScanCycleCoordinator(
     val repository: WardrivingRepository
@@ -60,48 +59,54 @@ class ScanCycleCoordinator(
 
         repository.recordFix(location, wifiSightings, bleSightings)
 
-        // 1. Intercept Wi-Fi Targets (Ring Setup Beacons)
+        saveTargets(wifiResults, bleResults, latitude, longitude)
+    }
+
+    /**
+     * Persists targets from a scan without a usable GPS fix. Surveillance
+     * devices are worth recording indoors, where no location is available —
+     * the target row simply carries no coordinates.
+     */
+    suspend fun commitTargetsOnly(
+        wifiResults: List<ScanResult>,
+        bleResults: List<BleDeviceInfo>
+    ) {
+        saveTargets(wifiResults, bleResults, null, null)
+    }
+
+    private suspend fun saveTargets(
+        wifiResults: List<ScanResult>,
+        bleResults: List<BleDeviceInfo>,
+        latitude: Double?,
+        longitude: Double?
+    ) {
         wifiResults.forEach { r ->
-            val bssid = r.BSSID.uppercase()
-            val cleanMac = bssid.replace(":", "").replace("-", "")
-            val macPrefix = if (cleanMac.length >= 6) cleanMac.substring(0, 6) else ""
-            val ssid = r.SSID ?: ""
-            val vendorName = OuiVendorLookup.lookup(bssid)
-
-            val isRingPrefix = TargetClassifier.ringOuiPrefixes.contains(macPrefix)
-            val isRingVendor = vendorName != null && (
-                Regex("\\bRing\\b", RegexOption.IGNORE_CASE).containsMatchIn(vendorName) ||
-                vendorName.contains("Bot Home Automation", ignoreCase = true)
+            val vendor = OuiVendorLookup.lookup(r.BSSID)
+            val classification = TargetClassifier.classifyWifi(r.SSID, vendor) ?: return@forEach
+            repository.processAndSaveTargetDevice(
+                macAddress = r.BSSID.uppercase(),
+                deviceName = classification.label,
+                category = classification.category,
+                rssi = r.level,
+                latitude = latitude,
+                longitude = longitude,
+                vendor = vendor,
+                source = "WIFI"
             )
-            val isRingSsid = ssid.startsWith("Ring-", ignoreCase = true) ||
-                             ssid.startsWith("RingSetup", ignoreCase = true) ||
-                             ssid.contains("Ring", ignoreCase = true)
-
-            if (isRingPrefix || isRingVendor || isRingSsid) {
-                repository.processAndSaveTargetDevice(
-                    macAddress = bssid,
-                    deviceName = if (ssid.isNotBlank()) "Ring ($ssid)" else "Ring Camera",
-                    category = "CAMERA",
-                    rssi = r.level,
-                    latitude = latitude,
-                    longitude = longitude
-                )
-            }
         }
 
-        // 2. Intercept Multi-Vector BLE Targets using shared TargetClassifier
         bleResults.forEach { d ->
-            val classification = TargetClassifier.classify(d)
-            if (classification != null) {
-                repository.processAndSaveTargetDevice(
-                    macAddress = d.macAddress.uppercase(),
-                    deviceName = classification.label,
-                    category = classification.category,
-                    rssi = d.rssi,
-                    latitude = latitude,
-                    longitude = longitude
-                )
-            }
+            val classification = TargetClassifier.classify(d) ?: return@forEach
+            repository.processAndSaveTargetDevice(
+                macAddress = d.macAddress.uppercase(),
+                deviceName = classification.label,
+                category = classification.category,
+                rssi = d.rssi,
+                latitude = latitude,
+                longitude = longitude,
+                vendor = classification.vendor ?: d.vendorName,
+                source = "BLE"
+            )
         }
     }
 

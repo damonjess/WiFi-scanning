@@ -57,6 +57,19 @@ object BeaconDecoder {
                 }
             }
 
+            // 1b. Apple Find My network accessory (AirTag and third-party Find My
+            // tags). These advertise manufacturer data 0x004C with frame type
+            // 0x12 and carry no device name, so without this they are invisible.
+            adv.manufacturerData[APPLE_COMPANY_ID]?.let { payload ->
+                if (payload.isNotEmpty() && (payload[0].toInt() and 0xFF) == 0x12) {
+                    return DecodedBeacon(
+                        type = "Apple Find My",
+                        summary = "Find My network advertisement (${payload.size} bytes)",
+                        fields = mapOf("Frame" to "Find My (0x12)")
+                    )
+                }
+            }
+
             // 2. AltBeacon — scan every manufacturer-data entry for the 0xBEAC code
             for ((_, payload) in adv.manufacturerData) {
                 AltBeaconParser.parse(payload)?.let { return it }

@@ -189,6 +189,45 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
     }
 }
 
+/**
+ * Targets gained capture-path metadata (`source`), the resolved `vendor`, and a
+ * nullable `signalStrength` so LAN findings no longer fake a -50 dBm reading.
+ * SQLite cannot drop a NOT NULL constraint in place, so the table is rebuilt.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `targeted_devices_new` (
+                `macAddress` TEXT NOT NULL,
+                `deviceName` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `signalStrength` INTEGER,
+                `firstSeen` INTEGER NOT NULL,
+                `lastSeen` INTEGER NOT NULL,
+                `latitude` REAL,
+                `longitude` REAL,
+                `source` TEXT NOT NULL,
+                `vendor` TEXT,
+                PRIMARY KEY(`macAddress`)
+            )
+            """
+        )
+        db.execSQL(
+            """
+            INSERT INTO `targeted_devices_new`
+                (`macAddress`, `deviceName`, `category`, `signalStrength`, `firstSeen`,
+                 `lastSeen`, `latitude`, `longitude`, `source`, `vendor`)
+            SELECT `macAddress`, `deviceName`, `category`, `signalStrength`, `firstSeen`,
+                   `lastSeen`, `latitude`, `longitude`, 'BLE', NULL
+            FROM `targeted_devices`
+            """
+        )
+        db.execSQL("DROP TABLE `targeted_devices`")
+        db.execSQL("ALTER TABLE `targeted_devices_new` RENAME TO `targeted_devices`")
+    }
+}
+
 
 
 

@@ -55,6 +55,19 @@ class BeaconDecoderTest {
         assertEquals("2", decoded.fields["Minor"])
     }
 
+    // ---- Apple Find My ----
+
+    @Test
+    fun decodesAppleFindMyFrame() {
+        // Company 0x004C with frame type 0x12 (Find My network accessory).
+        val payload = byteArrayOf(0x12, 0x19, 0x10) + ByteArray(20) { 0x01 }
+        val bytes = mfrAd(0x004C, payload)
+
+        val decoded = BeaconDecoder.decodeBytes(bytes)
+        assertNotNull(decoded)
+        assertEquals("Apple Find My", decoded!!.type)
+    }
+
     // ---- AltBeacon ----
 
     @Test

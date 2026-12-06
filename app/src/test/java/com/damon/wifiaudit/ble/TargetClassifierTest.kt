@@ -57,10 +57,17 @@ class TargetClassifierTest {
     }
 
     @Test
+    fun classifiesAppleFindMyFrameAsTracker() {
+        val device = createDevice(beaconType = "Apple Find My")
+        val classification = TargetClassifier.classify(device)
+        assertNotNull(classification)
+        assertEquals("TRACKER", classification!!.category)
+        assertEquals("Apple Find My tag", classification.label)
+    }
+
+    @Test
     fun classifiesTileAsTracker() {
-        val device = createDevice(
-            beaconType = "Tile Tracker"
-        )
+        val device = createDevice(beaconType = "Tile Tracker")
         val classification = TargetClassifier.classify(device)
         assertNotNull(classification)
         assertEquals("TRACKER", classification!!.category)
@@ -68,9 +75,7 @@ class TargetClassifierTest {
 
     @Test
     fun classifiesAutomotiveAsAuto() {
-        val device = createDevice(
-            deviceName = "Tesla Model 3"
-        )
+        val device = createDevice(deviceName = "Tesla Model 3")
         val classification = TargetClassifier.classify(device)
         assertNotNull(classification)
         assertEquals("AUTO", classification!!.category)
@@ -87,9 +92,7 @@ class TargetClassifierTest {
         assertNotNull(ringClassification)
         assertEquals("CAMERA", ringClassification!!.category)
 
-        val wyzeDevice = createDevice(
-            deviceName = "Wyze Cam v3"
-        )
+        val wyzeDevice = createDevice(deviceName = "Wyze Cam v3")
         val wyzeClassification = TargetClassifier.classify(wyzeDevice)
         assertNotNull(wyzeClassification)
         assertEquals("CAMERA", wyzeClassification!!.category)
@@ -104,6 +107,22 @@ class TargetClassifierTest {
         val classification = TargetClassifier.classify(device)
         assertNotNull(classification)
         assertEquals("IOT", classification!!.category)
+    }
+
+    @Test
+    fun espressifOuiIsNotClassifiedAsRingCamera() {
+        // 68:C6:3A is an Espressif block, previously listed as a Ring prefix.
+        val device = createDevice(mac = "68:C6:3A:01:02:03")
+        val classification = TargetClassifier.classify(device)
+        assertNotNull(classification)
+        assertEquals("IOT", classification!!.category)
+    }
+
+    @Test
+    fun ieeeRegistrationAuthorityIsNotClassifiedAsRingCamera() {
+        // 00:50:C2 is the IEEE Registration Authority IAB block, not Ring.
+        val device = createDevice(mac = "00:50:C2:AA:BB:CC")
+        assertNull(TargetClassifier.classify(device))
     }
 
     @Test
@@ -122,7 +141,65 @@ class TargetClassifierTest {
             deviceName = "Random Headset",
             manufacturerFromAdv = "Generic Audio Inc."
         )
-        val classification = TargetClassifier.classify(device)
-        assertNull(classification)
+        assertNull(TargetClassifier.classify(device))
     }
+
+    // ---- Wi-Fi targets ----
+
+    @Test
+    fun classifiesRingSetupSsidAsCamera() {
+        val classification = TargetClassifier.classifyWifi("RingSetup2-AB12", null)
+        assertNotNull(classification)
+        assertEquals("CAMERA", classification!!.category)
+    }
+
+    @Test
+    fun classifiesCameraSsidAsCamera() {
+        val classification = TargetClassifier.classifyWifi("HIKVISION-1234", null)
+        assertNotNull(classification)
+        assertEquals("CAMERA", classification!!.category)
+    }
+
+    @Test
+    fun doesNotClassifyGenericRouterAsCamera() {
+        assertNull(TargetClassifier.classifyWifi("NETGEAR-5G", "Netgear"))
+        assertNull(TargetClassifier.classifyWifi("TP-LINK_2.4G", "TP-Link"))
+        assertNull(TargetClassifier.classifyWifi("My Phone", "Samsung"))
+    }
+
+    @Test
+    fun classifiesStarlinkAsIot() {
+        val classification = TargetClassifier.classifyWifi("STARLINK-1234", null)
+        assertNotNull(classification)
+        assertEquals("IOT", classification!!.category)
+    }
+
+    // ---- LAN targets ----
+
+    @Test
+    fun classifiesRtspHostAsCamera() {
+        val classification = TargetClassifier.classifyLan("192.168.1.50", null, listOf(554, 80))
+        assertNotNull(classification)
+        assertEquals("CAMERA", classification!!.category)
+    }
+
+    @Test
+    fun classifiesLanCameraVendorAsCamera() {
+        val classification = TargetClassifier.classifyLan("doorbell", "Ring LLC", emptyList())
+        assertNotNull(classification)
+        assertEquals("CAMERA", classification!!.category)
+    }
+
+    @Test
+    fun classifiesLanEspressifAsIot() {
+        val classification = TargetClassifier.classifyLan("esp32-sensor", "Espressif Inc.", emptyList())
+        assertNotNull(classification)
+        assertEquals("IOT", classification!!.category)
+    }
+
+    @Test
+    fun doesNotClassifyGenericLanHost() {
+        assertNull(TargetClassifier.classifyLan("laptop", "Intel Corporation", listOf(445)))
+    }
+
 }

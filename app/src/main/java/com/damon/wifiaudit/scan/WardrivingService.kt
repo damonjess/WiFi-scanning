@@ -41,6 +41,9 @@ class WardrivingService : Service() {
 
     private var currentSessionId: Long = -1L
     @Volatile private var lastKnownLocation: Location? = null
+    // Targets are persisted even without a GPS fix, but at a slower cadence so
+    // the database is not hammered while no location is available.
+    @Volatile private var lastTargetsOnlySave = 0L
     private var lastCommittedLocation: Location? = null
     private var lastCommitTimestamp: Long = 0L
     // BLE callbacks arrive on binder threads while the commit loop iterates
@@ -236,8 +239,20 @@ class WardrivingService : Service() {
                 val snapshot = ScanStatusRepository.snapshot.value
                 val loc = currentUsableLocation()
                 if (loc == null) {
-                    // Evict stale devices from memory buffer when GPS fix is missing
+                    // No usable fix: still record surveillance targets, because
+                    // indoor scanning is exactly where they matter. Sighting
+                    // rows need a location, target rows do not.
                     val now = System.currentTimeMillis()
+                    if (now - lastTargetsOnlySave >= TARGETS_ONLY_INTERVAL_MS &&
+                        (snapshot.wifiResults.isNotEmpty() || snapshot.bleDevices.isNotEmpty())
+                    ) {
+                        lastTargetsOnlySave = now
+                        coordinator.commitTargetsOnly(
+                            wifiResults = snapshot.wifiResults,
+                            bleResults = snapshot.bleDevices
+                        )
+                    }
+                    // Evict stale devices from memory buffer when GPS fix is missing
                     if (bleDeviceMap.size > 200) {
                         bleDeviceMap.entries.removeIf { now - it.value.lastSeenMillis > 120_000 }
                         ScanStatusRepository.updateBleDevices(bleDeviceMap.values.toList())
@@ -371,5 +386,6 @@ class WardrivingService : Service() {
         private const val NOTIFICATION_ID = 4202
         private const val MAXIMUM_COMMIT_ACCURACY_METERS = 75f
         private const val MAX_LOCATION_AGE_MILLIS = 15_000L
+        private const val TARGETS_ONLY_INTERVAL_MS = 60_000L
     }
 }
