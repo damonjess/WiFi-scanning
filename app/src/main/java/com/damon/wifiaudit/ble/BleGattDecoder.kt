@@ -97,7 +97,7 @@ object BleGattDecoder {
     private fun decodeAppearance(value: Int): String {
         val category = value shr 6
         return when (category) {
-            0 -> "Generic / Unknown (0x${value.toString(16).uppercase()})"
+            0 -> "Unknown (0x${value.toString(16).uppercase().padStart(4, '0')})"
             1 -> "Phone"
             2 -> "Computer"
             3 -> "Watch"
@@ -232,7 +232,6 @@ object BleGattDecoder {
         val charShort = BleUuidResolver.shortUuid(charUuid)
         val svcShort = BleUuidResolver.shortUuid(serviceUuid)
 
-        val writable = (properties and 0x08 != 0) || (properties and 0x04 != 0)
         val readable = (properties and 0x02 != 0)
 
         if (charShort.contains("DFU", ignoreCase = true) || svcShort == "FE59" || charShort == "8EC90001") {
@@ -255,12 +254,13 @@ object BleGattDecoder {
             )
         }
 
-        if (writable && (properties and 0x04 != 0)) {
+        if (properties and 0x04 != 0) {
             flags.add(
                 SecurityFlag(
-                    title = "Unauthenticated Write",
-                    severity = SecurityFlag.Severity.WARNING,
-                    description = "Accepts raw write commands without requiring connection response or pairing confirmation."
+                    title = "Write Without Response",
+                    severity = SecurityFlag.Severity.INFO,
+                    description = "Supports unacknowledged writes. Android does not expose this characteristic's " +
+                        "authentication or encryption requirements, so this alone does not prove it is unauthenticated."
                 )
             )
         }
@@ -268,9 +268,9 @@ object BleGattDecoder {
         if (readable && (charShort == "2A25" || charShort == "2A23")) {
             flags.add(
                 SecurityFlag(
-                    title = "Sensitive Asset Identifier",
+                    title = "Readable Device Identifier",
                     severity = SecurityFlag.Severity.INFO,
-                    description = "Broadcasts unencrypted serial/hardware ID for tracking or fingerprinting."
+                    description = "Exposes a readable serial or hardware identifier that can aid device fingerprinting."
                 )
             )
         }

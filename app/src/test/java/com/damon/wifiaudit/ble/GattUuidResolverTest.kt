@@ -1,0 +1,58 @@
+package com.damon.wifiaudit.ble
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.util.UUID
+
+class GattUuidResolverTest {
+
+    private fun uuid(value: String) = UUID.fromString(value)
+
+    @Test
+    fun vendorSpecificRangeIsNotLabeledAsBluetoothSig() {
+        assertEquals(
+            "Vendor-specific Service (0xFFF0)",
+            GattUuidResolver.serviceFallbackName(
+                uuid("0000fff0-0000-1000-8000-00805f9b34fb")
+            )
+        )
+        assertEquals(
+            "Vendor-specific Characteristic (0xFFF1)",
+            GattUuidResolver.characteristicFallbackName(
+                uuid("0000fff1-0000-1000-8000-00805f9b34fb")
+            )
+        )
+    }
+
+    @Test
+    fun assignedSigUuidStillUsesItsName() {
+        assertEquals(
+            "Generic Attribute",
+            GattUuidResolver.serviceFallbackName(
+                uuid("00001801-0000-1000-8000-00805f9b34fb")
+            )
+        )
+    }
+
+    @Test
+    fun customUuidBadgeShowsDistinguishingSuffix() {
+        assertEquals(
+            "…FFC0",
+            GattUuidResolver.displayId(
+                uuid("f000ffc0-0451-4000-b000-000000000000")
+            )
+        )
+    }
+
+    @Test
+    fun writeWithoutResponseIsInformational() {
+        val flags = BleGattDecoder.assessSecurity(
+            charUuid = uuid("f000ffc1-0451-4000-b000-000000000000"),
+            serviceUuid = uuid("f000ffc0-0451-4000-b000-000000000000"),
+            properties = 0x04
+        )
+
+        val flag = flags.single { it.title == "Write Without Response" }
+        assertEquals(BleGattDecoder.SecurityFlag.Severity.INFO, flag.severity)
+    }
+}

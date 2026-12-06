@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,85 +51,95 @@ fun GattAnalysisPanel(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "GATT Services",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+            // Header. Keep the title on its own line so the status chip and
+            // action cannot squeeze each other on narrow screens.
+            Text(
+                text = "GATT Services",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
 
-                when (state.gattState) {
-                    is LightGattManager.State.Connecting,
-                    is LightGattManager.State.Discovering -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFF81C784),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (state.gattState is LightGattManager.State.Connecting)
-                                    "Connecting…" else "Discovering…",
-                                fontSize = 12.sp,
-                                color = Color(0xFF81C784)
-                            )
-                        }
-                    }
-                    is LightGattManager.State.Ready -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (state.isGattLive) {
-                                    Color(0xFF81C784).copy(alpha = 0.15f)
-                                } else {
-                                    Color(0xFF8C9EFF).copy(alpha = 0.15f)
-                                }
-                            ) {
-                                Text(
-                                    text = if (state.isGattLive) {
-                                        "${state.services.size} services · Live"
-                                    } else {
-                                        "${state.services.size} services · Saved"
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (state.isGattLive) Color(0xFF81C784) else Color(0xFF8C9EFF),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            TextButton(onClick = onAnalyse, modifier = Modifier.height(32.dp)) {
-                                Text("Refresh", fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    is LightGattManager.State.Error -> {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            when (state.gattState) {
+                is LightGattManager.State.Connecting,
+                is LightGattManager.State.Discovering -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Color(0xFF81C784),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Failed",
+                            text = if (state.gattState is LightGattManager.State.Connecting)
+                                "Connecting…" else "Discovering…",
                             fontSize = 12.sp,
-                            color = Color(0xFFFFB74D)
+                            color = Color(0xFF81C784)
                         )
                     }
-                    else -> {
-                        Button(
-                            onClick = onAnalyse,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF2E7D32).copy(alpha = 0.3f),
-                                contentColor = Color(0xFF81C784)
-                            )
+                }
+                is LightGattManager.State.Ready -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (state.isGattLive) {
+                                Color(0xFF81C784).copy(alpha = 0.15f)
+                            } else {
+                                Color(0xFF8C9EFF).copy(alpha = 0.15f)
+                            }
                         ) {
-                            Text("Analyse")
+                            Text(
+                                text = if (state.isGattLive) {
+                                    "${state.services.size} services · Live"
+                                } else {
+                                    "${state.services.size} services · Saved"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (state.isGattLive) Color(0xFF81C784) else Color(0xFF8C9EFF),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        TextButton(onClick = onAnalyse) {
+                            Text("Refresh", fontSize = 12.sp)
                         }
                     }
                 }
+                is LightGattManager.State.Error -> {
+                    Text(
+                        text = "Failed",
+                        fontSize = 12.sp,
+                        color = Color(0xFFFFB74D)
+                    )
+                }
+                else -> {
+                    Button(
+                        onClick = onAnalyse,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF2E7D32).copy(alpha = 0.3f),
+                            contentColor = Color(0xFF81C784)
+                        )
+                    ) {
+                        Text("Analyse")
+                    }
+                }
+            }
+
+            if (state.gattState is LightGattManager.State.Ready) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "R read · W write · N notify/indicate. Security labels describe " +
+                        "GATT properties; Android does not expose authentication requirements.",
+                    fontSize = 10.sp,
+                    color = TextMuted
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -300,9 +313,12 @@ fun GattServiceCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .size(8.dp)
@@ -313,9 +329,12 @@ fun GattServiceCard(
                         text = resolvedName,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = Color(0xFF81C784).copy(alpha = 0.12f)
@@ -325,18 +344,22 @@ fun GattServiceCard(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF81C784),
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Text(
-                text = service.uuid.toString(),
-                fontSize = 10.sp,
-                color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(start = 18.dp, top = 4.dp)
-            )
+            SelectionContainer {
+                Text(
+                    text = service.uuid.toString(),
+                    fontSize = 10.sp,
+                    color = TextMuted,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(start = 18.dp, top = 4.dp)
+                )
+            }
 
             HorizontalDivider(
                 color = Color.White.copy(alpha = 0.06f),
@@ -402,8 +425,8 @@ private fun InteractiveCharacteristicRow(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = characteristic.uuid.toString(),
-                    fontSize = 9.sp,
+                    text = GattUuidResolver.displayId(characteristic.uuid),
+                    fontSize = 10.sp,
                     color = TextMuted,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(top = 1.dp)
@@ -437,7 +460,11 @@ private fun InteractiveCharacteristicRow(
                         modifier = Modifier.padding(top = 3.dp)
                     ) {
                         Text(
-                            text = "⚠️ ${flag.title}",
+                            text = when (flag.severity) {
+                                BleGattDecoder.SecurityFlag.Severity.CRITICAL,
+                                BleGattDecoder.SecurityFlag.Severity.WARNING -> "⚠️ ${flag.title}"
+                                else -> "ℹ️ ${flag.title}"
+                            },
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = fg,
@@ -448,10 +475,21 @@ private fun InteractiveCharacteristicRow(
             }
 
             // Property badges
-            Row(modifier = Modifier.padding(end = 8.dp)) {
+            Row(
+                modifier = Modifier.padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (canRead) PropertyBadge("R", Color(0xFF81C784))
                 if (canWrite) PropertyBadge("W", Color(0xFF8C9EFF))
                 if (canNotify) PropertyBadge("N", Color(0xFFFFB74D))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = TextMuted,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(18.dp)
+                )
             }
         }
 
@@ -462,6 +500,17 @@ private fun InteractiveCharacteristicRow(
                     .fillMaxWidth()
                     .padding(start = 24.dp, bottom = 8.dp)
             ) {
+                // Full UUID (the collapsed row shows a compact identifier).
+                SelectionContainer {
+                    Text(
+                        text = "UUID ${characteristic.uuid}",
+                        fontSize = 10.sp,
+                        color = TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+
                 // Value display
                 characteristic.value?.let { bytes ->
                     ValueDisplay(bytes = bytes)

@@ -28,11 +28,22 @@ object GattUuidResolver {
         return value.startsWith("0000") && value.endsWith(BASE_UUID_SUFFIX)
     }
 
-    /** A compact identifier for badges without misleading custom UUIDs as 16-bit IDs. */
+    /**
+     * 0xFF00–0xFFFF is the Bluetooth SIG's vendor-specific range. These UUIDs
+     * use the Bluetooth base UUID but are not SIG-assigned names.
+     */
+    private fun isVendorSpecific16Bit(uuid: UUID): Boolean {
+        if (!isBluetoothSigUuid(uuid)) return false
+        val assigned = normalize(uuid).toIntOrNull(16) ?: return false
+        return assigned in 0xFF00..0xFFFF
+    }
+
+    /** A compact identifier for badges; custom UUIDs show a short distinguishing suffix. */
     fun displayId(uuid: UUID): String = if (isBluetoothSigUuid(uuid)) {
         "0x${normalize(uuid).uppercase()}"
     } else {
-        "Custom UUID"
+        val head = uuid.toString().replace("-", "").take(8).uppercase()
+        "…${head.takeLast(4)}"
     }
 
     /**
@@ -58,6 +69,7 @@ object GattUuidResolver {
         val resolved = BleUuidResolver.serviceName(uuid)
         return when {
             resolved != "Unknown Service" -> resolved
+            isVendorSpecific16Bit(uuid) -> "Vendor-specific Service (${displayId(uuid)})"
             isBluetoothSigUuid(uuid) -> "Bluetooth SIG Service (${displayId(uuid)})"
             else -> "Custom / Vendor Service"
         }
@@ -68,6 +80,7 @@ object GattUuidResolver {
         val resolved = BleUuidResolver.characteristicName(uuid)
         return when {
             resolved != "Unknown Characteristic" -> resolved
+            isVendorSpecific16Bit(uuid) -> "Vendor-specific Characteristic (${displayId(uuid)})"
             isBluetoothSigUuid(uuid) -> "Bluetooth SIG Characteristic (${displayId(uuid)})"
             else -> "Custom / Vendor Characteristic"
         }
