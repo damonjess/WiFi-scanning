@@ -73,6 +73,29 @@ class GattUuidResolverTest {
     }
 
     @Test
+    fun firmwareUpdateTriggerIsAWarningNotABootloaderClaim() {
+        val flags = BleGattDecoder.assessSecurity(
+            charUuid = uuid("8ec90003-f315-4f60-9fb8-838830daea50"),
+            serviceUuid = uuid("0000fe59-0000-1000-8000-00805f9b34fb"),
+            properties = 0x08
+        )
+
+        val flag = flags.single { it.title == "Firmware Update Endpoint" }
+        assertEquals(BleGattDecoder.SecurityFlag.Severity.WARNING, flag.severity)
+    }
+
+    @Test
+    fun dfuDataEndpointIsNotFlaggedAsAnUpdateTrigger() {
+        val flags = BleGattDecoder.assessSecurity(
+            charUuid = uuid("8ec90002-f315-4f60-9fb8-838830daea50"),
+            serviceUuid = uuid("0000fe59-0000-1000-8000-00805f9b34fb"),
+            properties = 0x04
+        )
+
+        assertEquals(listOf("Write Without Response"), flags.map { it.title })
+    }
+
+    @Test
     fun writeWithoutResponseIsInformational() {
         val flags = BleGattDecoder.assessSecurity(
             charUuid = uuid("f000ffc1-0451-4000-b000-000000000000"),

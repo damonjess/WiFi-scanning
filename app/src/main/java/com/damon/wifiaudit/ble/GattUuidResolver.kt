@@ -75,7 +75,7 @@ object GattUuidResolver {
             resolved != "Unknown Service" -> resolved
             isVendorSpecific16Bit(uuid) -> "Vendor-specific Service (${displayId(uuid)})"
             isBluetoothSigUuid(uuid) -> "Bluetooth SIG Service (${displayId(uuid)})"
-            else -> "Custom / Vendor Service"
+            else -> "Custom Service"
         }
     }
 
@@ -86,7 +86,7 @@ object GattUuidResolver {
             resolved != "Unknown Characteristic" -> resolved
             isVendorSpecific16Bit(uuid) -> "Vendor-specific Characteristic (${displayId(uuid)})"
             isBluetoothSigUuid(uuid) -> "Bluetooth SIG Characteristic (${displayId(uuid)})"
-            else -> "Custom / Vendor Characteristic"
+            else -> "Custom Characteristic"
         }
     }
 }

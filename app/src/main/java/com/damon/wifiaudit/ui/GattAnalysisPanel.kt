@@ -318,10 +318,12 @@ fun GattServiceCard(
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
+                    // Keep the dot on the first line when the service name wraps.
                     Box(
                         modifier = Modifier
+                            .padding(top = 6.dp)
                             .size(8.dp)
                             .background(Color(0xFF8C9EFF), CircleShape)
                     )
@@ -409,13 +411,15 @@ private fun InteractiveCharacteristicRow(
                 .fillMaxWidth()
                 .clickable { expanded = !expanded }
                 .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
+            // Align the branch glyph with the characteristic name, not the
+            // middle of a row that may also contain a value or flag chip.
             Text(
                 text = "├─",
                 fontSize = 14.sp,
                 color = TextMuted,
-                modifier = Modifier.padding(end = 8.dp)
+                modifier = Modifier.padding(end = 8.dp, top = 1.dp)
             )
 
             Column(modifier = Modifier.weight(1f)) {
@@ -477,7 +481,8 @@ private fun InteractiveCharacteristicRow(
 
             // Property badges
             Row(
-                modifier = Modifier.padding(end = 4.dp),
+                modifier = Modifier
+                    .padding(end = 4.dp, top = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (canRead) PropertyBadge("R", Color(0xFF81C784))

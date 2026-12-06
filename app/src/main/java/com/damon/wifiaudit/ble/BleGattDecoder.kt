@@ -368,12 +368,20 @@ object BleGattDecoder {
 
         val readable = (properties and 0x02 != 0)
 
-        if (charShort.contains("DFU", ignoreCase = true) || svcShort == "FE59" || charShort == "8EC90001") {
+        // Only control points and buttonless triggers can start an update. Data
+        // endpoints in the same service are not bootloader entry points.
+        val firmwareUpdateTrigger = charShort == "8EC90001" ||
+            charShort == "8EC90003" ||
+            charShort == "8EC90004" ||
+            charShort == "1531" ||
+            charShort == "8E400001"
+        if (firmwareUpdateTrigger) {
             flags.add(
                 SecurityFlag(
-                    title = "DFU Bootloader Endpoint",
-                    severity = SecurityFlag.Severity.CRITICAL,
-                    description = "Exposes direct Device Firmware Update / bootloader access."
+                    title = "Firmware Update Endpoint",
+                    severity = SecurityFlag.Severity.WARNING,
+                    description = "Exposes a firmware update control point. Nordic Secure DFU verifies signed " +
+                        "images, but writes here can reboot the device into DFU mode."
                 )
             )
         }
@@ -422,7 +430,9 @@ object BleGattDecoder {
             uuids.contains("FEF3") -> VendorFingerprint("Google Fast Pair", "📱", "Supports Google Fast Pair automated BLE proximity pairing.")
             uuids.contains("FD43") || uuids.contains("FD44") || uuids.contains("FD4D") -> VendorFingerprint("Apple HomeKit", "🏠", "Apple HomeKit smart home accessory protocol.")
             uuids.contains("FEED") -> VendorFingerprint("Tile Tracker", "🔷", "Tile asset tracker beacon service.")
-            uuids.contains("FE59") -> VendorFingerprint("Nordic DFU Bootloader", "🔄", "Nordic Semiconductor Device Firmware Update active.")
+            // Presence of Secure DFU does not prove bootloader mode: devices
+            // in normal app mode expose it for buttonless updates.
+            uuids.contains("FE59") -> VendorFingerprint("Nordic Secure DFU", "🔄", "Nordic secure firmware update service. Its presence does not mean the device is in bootloader mode.")
             uuids.contains("FEE0") -> VendorFingerprint("Tuya Smart IoT", "⚡", "Tuya smart home hardware module.")
             uuids.contains("FE68") -> VendorFingerprint("Espressif System", "🛠️", "ESP32/ESP8266 microcontroller service.")
             uuids.contains("FEF1") -> VendorFingerprint("Tesla Key System", "🚗", "Tesla vehicle digital key BLE service.")
