@@ -24,12 +24,15 @@ object BleUuidResolver {
     private val vendorServiceNames = mapOf(
         "FFF0" to "Vendor UART Service",
         "FFE0" to "Vendor UART Service",
+        "F000FFE0-0451-4000-B000-000000000000" to "Vendor UART Service",
         "F000FFC0-0451-4000-B000-000000000000" to "TI OAD Firmware Update"
     )
     private val vendorCharacteristicNames = mapOf(
         "FFF1" to "Vendor UART Notify",
         "FFF2" to "Vendor UART Write",
         "FFE1" to "Vendor UART Data",
+        "F000FFE1-0451-4000-B000-000000000000" to "Vendor UART Write",
+        "F000FFE2-0451-4000-B000-000000000000" to "Vendor UART Notify",
         "F000FFC1-0451-4000-B000-000000000000" to "TI OAD Image Identify",
         "F000FFC2-0451-4000-B000-000000000000" to "TI OAD Image Block",
         "F000FFC5-0451-4000-B000-000000000000" to "TI OAD Control"

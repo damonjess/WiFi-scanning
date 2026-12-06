@@ -53,6 +53,28 @@ class GattUuidResolverTest {
     }
 
     @Test
+    fun tiStyleVendorUartProfileUsesRoleNames() {
+        assertEquals(
+            "Vendor UART Service",
+            GattUuidResolver.serviceFallbackName(
+                uuid("f000ffe0-0451-4000-b000-000000000000")
+            )
+        )
+        assertEquals(
+            "Vendor UART Write",
+            GattUuidResolver.characteristicFallbackName(
+                uuid("f000ffe1-0451-4000-b000-000000000000")
+            )
+        )
+        assertEquals(
+            "Vendor UART Notify",
+            GattUuidResolver.characteristicFallbackName(
+                uuid("f000ffe2-0451-4000-b000-000000000000")
+            )
+        )
+    }
+
+    @Test
     fun assignedSigUuidStillUsesItsName() {
         assertEquals(
             "Generic Attribute",
