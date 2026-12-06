@@ -84,6 +84,17 @@ fun NetworkScannerScreen(viewModel: NetworkViewModel = viewModel()) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        if (!ArpCacheReader.isArpSupported() && devices.isNotEmpty()) {
+            // Android 10+ hides the ARP table. Saying so once is enough; a
+            // per-card "MAC restricted" row just crowds every device.
+            Text(
+                text = "Android 10+ hides MAC addresses, so some vendors cannot be identified.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
         if (devices.isEmpty() && !isScanning) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -220,19 +231,18 @@ fun DeviceCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val macDisplay = when {
-                    device.mac != null -> "MAC: ${device.mac}"
-                    !ArpCacheReader.isArpSupported() -> "MAC: Restricted (Android 10+)"
-                    !ArpCacheReader.isArpUsable() -> "MAC: ARP cache empty (Android 10+)"
-                    else -> "MAC: Resolving..."
+                if (device.mac != null) {
+                    Text(
+                        text = "MAC: ${device.mac}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    // Keep the source chip right-aligned when there is no MAC.
+                    Spacer(modifier = Modifier.weight(1f))
                 }
-                Text(
-                    text = macDisplay,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (device.mac != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
-                    fontWeight = FontWeight.Bold
-                )
-                
+
                 if (device.source != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,

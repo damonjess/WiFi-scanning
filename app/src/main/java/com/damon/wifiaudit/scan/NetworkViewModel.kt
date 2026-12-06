@@ -85,15 +85,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         openPorts: List<Int>
     ): String {
         if (!hostname.isNullOrBlank() && hostname != ip && hostname != "Unknown") {
-            val cleanHost = hostname
-                .split("|")
-                .map { it.trim() }
-                .distinct()
-                .joinToString(" • ")
-                .removeSuffix(".local")
-                .removeSuffix(".lan")
-                .replace("-", " ")
-            if (cleanHost.isNotBlank()) return cleanHost
+            cleanHostName(hostname, ip)?.takeIf { it.isNotBlank() }?.let { return it }
         }
 
         val v = vendor?.lowercase() ?: ""
@@ -145,6 +137,95 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
             openPorts.contains(80) || openPorts.contains(443) || openPorts.contains(8080) || openPorts.contains(8443) -> vendor?.let { "$it Web Endpoint" } ?: "Web Router / Gateway"
             !vendor.isNullOrBlank() -> "$vendor Hardware"
             else -> "Discovered Host ($ip)"
+        }
+    }
+
+    /**
+     * Turns raw discovery strings into something readable:
+     *  - "iPad.vodafone.ultrahub"                  -> "iPad"
+     *  - "SpotifyConnect (._spotify-connect._tcp)"  -> "SpotifyConnect"
+     *  - "0279FD…7DC1 (._matter._tcp)"              -> "Matter Smart Device"
+     *  - "amzn.dmgr:… (._amzn-wplay._tcp)"          -> "Amazon Fire TV / Echo"
+     *  - "Platform 1.0 … DLNADOC/1.50"              -> "DLNA Media Device"
+     */
+    private fun cleanHostName(hostname: String, ip: String): String? {
+        var base = hostname.trim()
+        var serviceType: String? = null
+
+        // mDNS discovery formats entries as "instance (._service._tcp.)".
+        val open = base.lastIndexOf('(')
+        if (open > 0 && base.endsWith(")")) {
+            serviceType = base.substring(open + 1, base.length - 1).trim()
+            base = base.substring(0, open).trim()
+        }
+        val serviceLabel = friendlyServiceLabel(serviceType)
+
+        // Router-supplied DNS names end in the LAN's local domain
+        // ("….vodafone.ultrahub"), which is identical for every device and
+        // therefore adds no information.
+        val localSuffixes = listOf(
+            ".vodafone.ultrahub", ".ultrahub", ".localdomain", ".local",
+            ".lan", ".home.arpa", ".home", ".internal", ".fritz.box",
+            ".routerlogin.net", ".attlocal.net"
+        )
+        val lower = base.lowercase()
+        localSuffixes.firstOrNull { lower.endsWith(it) }?.let { suffix ->
+            base = base.dropLast(suffix.length)
+        }
+
+        if (base.equals("vodafone.ultrahub", ignoreCase = true) ||
+            base.equals("ultrahub", ignoreCase = true) ||
+            (base.isBlank() && ip.endsWith(".1"))
+        ) {
+            return "Router / Gateway"
+        }
+
+        val technical = base.length > 32 ||
+            Regex("^[0-9A-Fa-f:.-]{16,}$").matches(base) ||
+            base.startsWith("amzn.", ignoreCase = true)
+
+        if (technical) {
+            serviceLabel?.let { return it }
+            base = base.take(24).trimEnd() + "…"
+        }
+
+        if (base.contains("DLNADOC", ignoreCase = true) ||
+            base.contains("UPnP/1.0", ignoreCase = true)
+        ) {
+            return "DLNA Media Device"
+        }
+
+        if (base.isBlank()) return serviceLabel
+
+        return base
+            .replace('_', ' ')
+            .replace('-', ' ')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { serviceLabel }
+    }
+
+    private fun friendlyServiceLabel(serviceType: String?): String? {
+        val type = serviceType?.lowercase()?.trimEnd('.') ?: return null
+        return when {
+            type.contains("_matter") -> "Matter Smart Device"
+            type.contains("_amzn-wplay") -> "Amazon Fire TV / Echo"
+            type.contains("_spotify-connect") -> "Spotify Connect Device"
+            type.contains("_sonos") -> "Sonos Speaker"
+            type.contains("_roku") -> "Roku Player"
+            type.contains("_xbox") -> "Xbox Console"
+            type.contains("_nvstream") -> "NVIDIA Shield"
+            type.contains("_companion-link") -> "Apple Device"
+            type.contains("_raop") || type.contains("_airplay") -> "AirPlay Speaker / TV"
+            type.contains("_googlecast") -> "Chromecast / Google TV"
+            type.contains("_homekit") || type.contains("_hap") -> "HomeKit Accessory"
+            type.contains("_esphomelib") -> "ESPHome Device"
+            type.contains("_printer") || type.contains("_ipp") || type.contains("_airprint") -> "Network Printer"
+            type.contains("_smb") -> "File Server / NAS"
+            type.contains("_ssh") -> "SSH Server"
+            type.contains("_rtsp") || type.contains("_onvif") || type.contains("_axis-video") -> "IP Camera"
+            type.contains("_workstation") -> "Workstation"
+            else -> null
         }
     }
 

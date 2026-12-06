@@ -297,12 +297,12 @@ fun LockScreen(onUnlock: () -> Unit) {
 
 @Composable
 private fun NavLabel(text: String) {
-    // Seven destinations leave roughly 50dp per item on a phone. Keep the
-    // label on one line instead of letting "Dashboard" wrap to two lines and
-    // push the navigation bar taller.
+    // Seven destinations leave roughly 50dp per item on a phone, and
+    // "Targets" is wider than "History". Keep every label on one line at a
+    // size that fits instead of wrapping or showing an ellipsis.
     Text(
         text = text,
-        fontSize = 10.sp,
+        fontSize = 9.sp,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,

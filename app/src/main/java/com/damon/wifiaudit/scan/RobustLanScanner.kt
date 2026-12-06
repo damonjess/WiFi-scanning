@@ -330,8 +330,8 @@ class RobustLanScanner(private val context: Context) {
 
             // TV, media and consoles
             h.contains("google") || h.contains("nest") || h.contains("chromecast") -> "Google"
-            h.contains("amazon") || h.contains("echo-") || h.contains("firetv") ||
-                h.contains("fire-tv") || h.contains("kindle") -> "Amazon"
+            h.contains("amazon") || h.contains("amzn") || h.contains("echo-") ||
+                h.contains("firetv") || h.contains("fire-tv") || h.contains("kindle") -> "Amazon"
             h.contains("roku") -> "Roku"
             h.contains("sonos") -> "Sonos"
             h.contains("sony") || h.contains("playstation") || h.contains("ps4") || h.contains("ps5") -> "Sony"
