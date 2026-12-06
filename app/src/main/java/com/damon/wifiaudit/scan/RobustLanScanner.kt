@@ -24,6 +24,14 @@ class RobustLanScanner(private val context: Context) {
     // Fallback top 10 ports for unhinted hosts
     val fallbackPorts = intArrayOf(80, 443, 22, 445, 554, 8080, 8443, 23, 21, 1900)
 
+    // Probed on hosts that answer ping but expose none of the fallback ports.
+    // iOS lockdown (62078), AirPlay/NAS (5000/7000), Google Cast (8008/8009),
+    // printers (631/9100), RDP (3389), VNC (5900) and Plex (32400) usually
+    // reveal what an otherwise silent device is.
+    private val identityPorts = intArrayOf(
+        62078, 5000, 7000, 8008, 8009, 631, 9100, 3389, 5900, 32400
+    )
+
     // Full set of ports commonly used by CCTV / IP cameras and vulnerable services
     private val probePorts = intArrayOf(
         80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
@@ -134,7 +142,15 @@ class RobustLanScanner(private val context: Context) {
             } catch (_: Exception) {
                 false
             }
-            if (!isReachable) {
+            if (isReachable) {
+                identityPorts.forEach { port ->
+                    socketSemaphore.withPermit {
+                        if (tcpConnect(ip, port, timeoutMs)) {
+                            synchronized(openPorts) { openPorts.add(port) }
+                        }
+                    }
+                }
+            } else {
                 mac = ArpCacheReader.resolveMacWithProbe(ip)
             }
         } else if (openPorts.isNotEmpty() && mac == null) {
@@ -155,6 +171,7 @@ class RobustLanScanner(private val context: Context) {
             ?: rtspVendor
             ?: ftpVendor
             ?: guessVendorFromHostname(hostname)
+            ?: guessVendorFromPorts(openPorts)
             ?: mac?.let { guessVendorFromMac(it) }
 
         val wifiMatch = SurveillanceDeviceWatchdog.classifyWifi(hostname ?: "", vendor)
@@ -382,6 +399,16 @@ class RobustLanScanner(private val context: Context) {
             h.contains("int6400") -> "Atheros Powerline"
             else -> null
         }
+    }
+
+    /**
+     * A few services are strong enough manufacturer hints on their own.
+     * 62078 is the iOS/macOS lockdown service; 8008/8009 are Google Cast.
+     */
+    private fun guessVendorFromPorts(ports: List<Int>): String? = when {
+        ports.contains(62078) -> "Apple"
+        ports.contains(8008) || ports.contains(8009) -> "Google"
+        else -> null
     }
 
     private fun guessVendorFromMac(mac: String): String? {

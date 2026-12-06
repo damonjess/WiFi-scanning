@@ -470,8 +470,10 @@ class DiscoveryCoordinator(private val context: Context) {
                 }
             }
 
+            val reVendor = activeMac?.let { OuiVendorLookup.lookup(it) }
+                ?: merged.vendor
+                ?: scanner.guessVendorFromHostname(activeName)
             if (activeMac != merged.mac || activeName != merged.hostname) {
-                val reVendor = activeMac?.let { OuiVendorLookup.lookup(it) } ?: merged.vendor
                 val updated = merged.copy(
                     mac = activeMac ?: merged.mac,
                     hostname = activeName ?: merged.hostname,
@@ -482,7 +484,7 @@ class DiscoveryCoordinator(private val context: Context) {
             }
 
             val mac = activeMac ?: "Unknown"
-            val vendor = merged.vendor ?: OuiVendorLookup.lookup(mac)
+            val vendor = reVendor ?: OuiVendorLookup.lookup(mac)
             val hostname = activeName ?: merged.ip
 
             // Classify and save all detected target devices (not just Ring)

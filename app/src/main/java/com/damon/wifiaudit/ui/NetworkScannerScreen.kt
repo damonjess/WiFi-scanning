@@ -88,7 +88,7 @@ fun NetworkScannerScreen(viewModel: NetworkViewModel = viewModel()) {
             // Android 10+ hides the ARP table. Saying so once is enough; a
             // per-card "MAC restricted" row just crowds every device.
             Text(
-                text = "Android 10+ hides MAC addresses, so some vendors cannot be identified.",
+                text = "Android 10+ hides MAC addresses. Devices that only answer ping cannot be identified, so some vendors are missing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(bottom = 8.dp)
