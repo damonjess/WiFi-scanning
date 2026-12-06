@@ -591,19 +591,26 @@ private fun InteractiveCharacteristicRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "  ▫ ${desc.name ?: "Descriptor"}",
                                 fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.9f)
+                                color = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            // Keep the short UUID on one line: giving the name all
+                            // remaining width used to split "0x2902" into "0x2" + "902".
                             Text(
                                 text = BleUuidResolver.fullShortForm(desc.uuid),
                                 fontSize = 10.sp,
                                 color = TextMuted,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
