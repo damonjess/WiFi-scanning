@@ -234,6 +234,16 @@ fun GattAnalysisPanel(
                 }
                 else -> {
                     // Idle / Disconnected
+                    if (!state.isConnectable) {
+                        Text(
+                            "This device advertises as non-connectable, so a GATT " +
+                                "connection may fail. Some devices only accept a " +
+                                "connection while pairing.",
+                            fontSize = 12.sp,
+                            color = Color(0xFFFFB74D),
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
                     if (state.hasHistoricGatt) {
                         OutlinedButton(
                             onClick = onLoadHistoric,

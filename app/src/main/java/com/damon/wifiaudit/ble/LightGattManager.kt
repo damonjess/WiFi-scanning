@@ -54,6 +54,8 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
     private val operationQueue = ConcurrentLinkedQueue<GattOperation>()
     private var pendingOperation: GattOperation? = null
     private var timeoutJob: Job? = null
+    private var connectTimeoutJob: Job? = null
+    private val connectionTimeoutMs = 15_000L
 
     private sealed class GattOperation {
         data class Read(val charUuid: UUID, val serviceUuid: UUID) : GattOperation()
@@ -63,27 +65,56 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
 
     @SuppressLint("MissingPermission")
     fun connect() {
-        if (_state.value is State.Connecting) return
+        if (_state.value is State.Connecting || _state.value is State.Discovering) return
         _state.value = State.Connecting
+
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = scope.launch {
+            delay(connectionTimeoutMs)
+            if (_state.value is State.Connecting || _state.value is State.Discovering) {
+                failConnection(
+                    "Connection timed out. The device may be out of range, " +
+                        "non-connectable, or no longer advertising."
+                )
+            }
+        }
 
         gatt = device.connectGatt(context, false, object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
-                        g.requestMtu(517)
+                        if (status != BluetoothGatt.GATT_SUCCESS) {
+                            failConnection("Connection failed (GATT status $status).")
+                            return
+                        }
+                        _state.value = State.Discovering
+                        // MTU is only a throughput optimisation. Discovery must
+                        // not depend on its callback: some stacks reject the
+                        // request without ever calling onMtuChanged.
+                        runCatching { g.requestMtu(517) }
+                        if (!runCatching { g.discoverServices() }.getOrDefault(false)) {
+                            failConnection("Android could not start GATT service discovery.")
+                        }
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
-                        _state.value = State.Disconnected
+                        connectTimeoutJob?.cancel()
+                        when (_state.value) {
+                            is State.Ready -> _state.value = State.Disconnected
+                            is State.Disconnected, is State.Error -> Unit
+                            else -> _state.value = State.Error(disconnectMessage(status))
+                        }
+                        runCatching { g.close() }
+                        if (gatt === g) gatt = null
                     }
                 }
             }
 
             override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-                g.discoverServices()
-                _state.value = State.Discovering
+                // Service discovery was already started on connect.
             }
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+                connectTimeoutJob?.cancel()
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     _state.value = State.Error("Service discovery failed: $status")
                     return
@@ -162,6 +193,17 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 completeOperation()
             }
 
+            // Android 12L and older call the deprecated three-argument form.
+            @Deprecated("Deprecated in Java")
+            override fun onCharacteristicRead(
+                g: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int
+            ) {
+                updateCharacteristic(characteristic, characteristic.value ?: ByteArray(0), status, "read")
+                completeOperation()
+            }
+
             override fun onCharacteristicWrite(
                 g: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,
@@ -183,6 +225,16 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 updateCharacteristic(characteristic, value, BluetoothGatt.GATT_SUCCESS, "notify")
             }
 
+            // Android 12L and older call the deprecated two-argument form.
+            @Deprecated("Deprecated in Java")
+            override fun onCharacteristicChanged(
+                g: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic
+            ) {
+                val value = characteristic.value ?: return
+                updateCharacteristic(characteristic, value, BluetoothGatt.GATT_SUCCESS, "notify")
+            }
+
             override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     val char = descriptor.characteristic
@@ -193,6 +245,28 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 completeOperation()
             }
         }, BluetoothDevice.TRANSPORT_LE)
+        if (gatt == null) {
+            failConnection("Could not open a GATT connection to this device.")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun failConnection(message: String) {
+        connectTimeoutJob?.cancel()
+        _state.value = State.Error(message)
+        runCatching { gatt?.disconnect() }
+        runCatching { gatt?.close() }
+        gatt = null
+    }
+
+    private fun disconnectMessage(status: Int): String = when (status) {
+        BluetoothGatt.GATT_SUCCESS ->
+            "Device disconnected. Move closer and make sure it is still advertising."
+        133 -> "Connection failed (status 133). The device may be non-connectable, " +
+            "out of range, or using a rotating address."
+        137 -> "Connection failed (status 137). The device may require pairing or " +
+            "is no longer available."
+        else -> "Device disconnected (GATT status $status)."
     }
 
     @SuppressLint("MissingPermission")
@@ -352,10 +426,16 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
 
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        connectTimeoutJob?.cancel()
         operationQueue.clear()
         timeoutJob?.cancel()
         pendingOperation = null
-        gatt?.disconnect()
+        val active = gatt
+        if (active == null) {
+            _state.value = State.Disconnected
+        } else {
+            active.disconnect()
+        }
     }
 
     @SuppressLint("MissingPermission")

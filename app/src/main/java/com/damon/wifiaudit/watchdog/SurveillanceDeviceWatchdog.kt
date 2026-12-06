@@ -8,7 +8,9 @@ object SurveillanceDeviceWatchdog {
         DOORBELL("Possible Doorbell Cam"),
         NVR_DVR("Possible NVR/DVR"),
         STARLINK("Starlink Terminal"),
-        VULNERABLE_ROUTER("Vulnerable Router")
+        VULNERABLE_ROUTER("Vulnerable Router"),
+        VULNERABLE_DEVICE("Vulnerable Device"),
+        IOT_DEVICE("IoT Device")
     }
 
     data class Match(val category: DeviceCategory, val matchedOn: String, val severity: Severity = Severity.MEDIUM)
@@ -38,11 +40,26 @@ object SurveillanceDeviceWatchdog {
         "camera", "camcorder", "ipcam", "webcam", "doorbell"
     )
 
+    /**
+     * Chipsets and module vendors used by cameras but not camera evidence on
+     * their own. An ESP32 is just as likely to be an EV charger, air purifier
+     * or smart plug, so these must never raise a camera alert by themselves.
+     */
+    private val iotChipsetKeywords = listOf(
+        "Tuya", "Espressif", "AI-Thinker", "Broadlink", "Sonoff",
+        "ESP32", "ESP8266", "ESP", "M5Stack", "Wemos", "NodeMCU"
+    )
+
+    /** Generic IoT module names seen in BLE advertisements. Informational only. */
+    private val iotNameKeywords = listOf(
+        "esp32", "esp8266", "nodemcu", "m5stack", "wemos", "esphome", "smartlife"
+    )
+
+    /** Chipsets, module vendors and default names used almost only by cameras. */
     private val hiddenCameraKeywords = listOf(
-        "Tuya", "Espressif", "AI-Thinker", "Broadlink", "Sonoff", "XMEye",
-        "iCSee", "V380", "Yoosee", "EseeCloud", "Goke", "Hi3518", "Hi3516",
-        "Xiongmai", "JWIPC", "Wanscam", "Foscam", "IPCam", "Smartcam",
-        "Wyzecam", "ESP32", "ESP8266", "ESP", "M5Stack", "Wemos", "NodeMCU"
+        "XMEye", "iCSee", "V380", "Yoosee", "EseeCloud", "Goke",
+        "Hi3518", "Hi3516", "Xiongmai", "JWIPC", "Wanscam", "Foscam",
+        "IPCam", "Smartcam", "Wyzecam"
     )
 
     private val routerVendorKeywords = listOf(
@@ -68,7 +85,12 @@ object SurveillanceDeviceWatchdog {
     )
 
     private val hiddenCameraSsidKeywords = listOf(
-        "tuya_", "smartlife_", "esp_", "hichip_", "cam_", "v380", "yoosee"
+        "hichip_", "cam_", "v380", "yoosee"
+    )
+
+    /** Default SSIDs of generic smart-home modules. Informational only. */
+    private val iotSsidKeywords = listOf(
+        "tuya_", "smartlife_", "esp_"
     )
 
     private val starlinkVendorKeywords = listOf("SpaceX")
@@ -107,13 +129,19 @@ object SurveillanceDeviceWatchdog {
             return Match(DeviceCategory.CAMERA, "vendor: $vendor", Severity.HIGH)
         }
         if (matchesAny(hiddenCameraKeywords, vendor)) {
-            return Match(DeviceCategory.HIDDEN_CAMERA, "IoT chipset vendor: $vendor", Severity.HIGH)
+            return Match(DeviceCategory.HIDDEN_CAMERA, "camera chipset vendor: $vendor", Severity.HIGH)
         }
         if (matchesAny(cameraSsidKeywords, ssid)) {
             return Match(DeviceCategory.CAMERA, "SSID pattern: $ssid", Severity.HIGH)
         }
         if (matchesAny(hiddenCameraSsidKeywords, ssid)) {
-            return Match(DeviceCategory.HIDDEN_CAMERA, "IoT SSID pattern: $ssid", Severity.HIGH)
+            return Match(DeviceCategory.HIDDEN_CAMERA, "camera SSID pattern: $ssid", Severity.HIGH)
+        }
+        if (matchesAny(iotChipsetKeywords, vendor)) {
+            return Match(DeviceCategory.IOT_DEVICE, "IoT chipset vendor: $vendor", Severity.LOW)
+        }
+        if (matchesAny(iotSsidKeywords, ssid)) {
+            return Match(DeviceCategory.IOT_DEVICE, "IoT SSID pattern: $ssid", Severity.LOW)
         }
         return null
     }
@@ -133,10 +161,16 @@ object SurveillanceDeviceWatchdog {
             return Match(DeviceCategory.CAMERA, "device name: $name", Severity.HIGH)
         }
         if (matchesAny(hiddenCameraKeywords, vendor)) {
-            return Match(DeviceCategory.HIDDEN_CAMERA, "IoT chipset vendor: $vendor", Severity.HIGH)
+            return Match(DeviceCategory.HIDDEN_CAMERA, "camera chipset vendor: $vendor", Severity.HIGH)
         }
         if (matchesAny(hiddenCameraSsidKeywords, name)) {
             return Match(DeviceCategory.HIDDEN_CAMERA, "device name: $name", Severity.HIGH)
+        }
+        if (matchesAny(iotChipsetKeywords, vendor)) {
+            return Match(DeviceCategory.IOT_DEVICE, "IoT chipset vendor: $vendor", Severity.LOW)
+        }
+        if (matchesAny(iotNameKeywords, name)) {
+            return Match(DeviceCategory.IOT_DEVICE, "device name: $name", Severity.LOW)
         }
         return null
     }
@@ -160,20 +194,24 @@ object SurveillanceDeviceWatchdog {
 
         if (23 in openPorts) {
             matches.add(Match(
-                if (isRouter) DeviceCategory.VULNERABLE_ROUTER else DeviceCategory.HIDDEN_CAMERA,
+                if (isRouter) DeviceCategory.VULNERABLE_ROUTER else DeviceCategory.VULNERABLE_DEVICE,
                 "Exposed Telnet (Port 23)",
                 Severity.CRITICAL
             ))
         }
         if (21 in openPorts) {
             matches.add(Match(
-                if (isRouter) DeviceCategory.VULNERABLE_ROUTER else DeviceCategory.HIDDEN_CAMERA,
+                if (isRouter) DeviceCategory.VULNERABLE_ROUTER else DeviceCategory.VULNERABLE_DEVICE,
                 "Exposed FTP (Port 21)",
                 Severity.HIGH
             ))
         }
         if (161 in openPorts) {
-            matches.add(Match(DeviceCategory.VULNERABLE_ROUTER, "Exposed SNMP (Port 161)", Severity.HIGH))
+            matches.add(Match(
+                if (isRouter) DeviceCategory.VULNERABLE_ROUTER else DeviceCategory.VULNERABLE_DEVICE,
+                "Exposed SNMP (Port 161)",
+                Severity.HIGH
+            ))
         }
         if (445 in openPorts || 139 in openPorts) {
             if (isRouter) {
