@@ -1,7 +1,12 @@
 package com.damon.wifiaudit.ui
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,11 +27,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.damon.wifiaudit.ble.BleDeviceInfo
@@ -68,6 +76,9 @@ fun UnifiedScanScreen(
             .fillMaxSize()
             .background(DarkBackground)
     ) {
+        // BACKGROUND SCANNING STATUS
+        BackgroundScanningNotice()
+
         // SCAN CONTROL
         ScanControlCard(
             isRunning = serviceRunning,
@@ -375,6 +386,67 @@ private fun GradientStatCard(
         }
     }
 }
+
+@Composable
+private fun BackgroundScanningNotice() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var granted by remember { mutableStateOf(hasBackgroundLocation(context)) }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        granted = hasBackgroundLocation(context)
+    }
+
+    // The background prompt opens system settings on Android 11+, so re-check
+    // whenever the screen comes back to the foreground.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) granted = hasBackgroundLocation(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (granted) return
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "BACKGROUND SCANNING OFF",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFFB74D),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Scanning pauses when you leave the app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+            }
+            TextButton(onClick = {
+                launcher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }) {
+                Text("ENABLE", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+private fun hasBackgroundLocation(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_BACKGROUND_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun GpsCard(snapshot: ScanCycleSnapshot) {
