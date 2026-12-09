@@ -148,6 +148,10 @@ class BleGattProfiler(private val context: Context) {
                 connectionState = ConnectionState.FAILED,
                 profileTimeMs = System.currentTimeMillis() - startTime
             )
+        } finally {
+            // Profiling is one-shot: do not leave a pooled link holding the
+            // peripheral after the profile has been produced.
+            pool.release(mac)
         }
     }
 

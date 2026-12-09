@@ -32,8 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.damon.wifiaudit.ble.AdvertisementParser
 import com.damon.wifiaudit.ble.BleUuidResolver
@@ -71,6 +73,17 @@ fun DeviceDetailScreen(
     val heatmapEnabled by viewModel.heatmapEnabled.collectAsState()
     val heatmapPoints by viewModel.heatmapPoints.collectAsState()
     val classification by viewModel.classification.collectAsState()
+
+    // This detail overlay uses an activity-scoped ViewModel, which is not
+    // cleared when the overlay closes. Release the peripheral on exit, and
+    // also when the app is backgrounded or the screen turns off, so it cannot
+    // stay occupied and block another phone from connecting.
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.releaseGatt() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.releaseGatt()
+    }
 
     var showHeatmapSheet by remember { mutableStateOf(false) }
     var showCreateRuleSheet by remember { mutableStateOf(false) }

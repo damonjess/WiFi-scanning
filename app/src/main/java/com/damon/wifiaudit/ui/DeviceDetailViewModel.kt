@@ -352,9 +352,37 @@ class DeviceDetailViewModel(
         _state.value = _state.value.copy(isFavorite = !_state.value.isFavorite)
     }
 
-    override fun onCleared() {
-        super.onCleared()
+    /**
+     * Ends the live GATT link when the detail screen leaves composition. The
+     * ViewModel is activity-scoped, so onCleared() alone is too late: keeping
+     * the link open would block another phone from connecting to the peripheral.
+     * The discovered table stays on screen as a saved snapshot.
+     */
+    fun releaseGatt() {
         gattStateJob?.cancel()
+        gattStateJob = null
         gattManager?.release()
+        gattManager = null
+
+        val current = _state.value
+        _state.value = if (current.services.isNotEmpty()) {
+            current.copy(
+                gattState = LightGattManager.State.Ready(current.services),
+                gattError = null,
+                isGattLive = false,
+                hasHistoricGatt = true
+            )
+        } else {
+            current.copy(
+                gattState = LightGattManager.State.Disconnected,
+                gattError = null,
+                isGattLive = false
+            )
+        }
+    }
+
+    override fun onCleared() {
+        releaseGatt()
+        super.onCleared()
     }
 }

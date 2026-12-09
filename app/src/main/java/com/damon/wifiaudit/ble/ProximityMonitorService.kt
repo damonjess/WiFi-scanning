@@ -26,7 +26,6 @@ class ProximityMonitorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var scanner: BluetoothLeScanner? = null
     private var scanCallback: ScanCallback? = null
-    private val activeConnections = ConcurrentHashMap<String, LightGattManager>()
     private val triggeredRules = ConcurrentHashMap.newKeySet<String>() // debounce
 
     // mac -> last wall-clock millis a usable (in-range) advertisement was seen
@@ -215,37 +214,43 @@ class ProximityMonitorService : Service() {
     }
 
     private suspend fun executeTimeSync(device: BluetoothDevice, rule: ProximityRule) {
-        val manager = getOrCreateGatt(device)
-        manager.state.first { it is LightGattManager.State.Ready }
-
         val payload = TimeSyncManager.buildCurrentTimePayload()
-        manager.writeCharacteristic(
-            TimeSyncManager.CTS_SERVICE,
-            TimeSyncManager.CURRENT_TIME_CHAR,
-            payload
-        )
+        val synced = runOneShotGatt(device) { manager ->
+            manager.writeCharacteristicAndWait(
+                TimeSyncManager.CTS_SERVICE,
+                TimeSyncManager.CURRENT_TIME_CHAR,
+                payload
+            )
+        }
 
-        updateNotification("Synced time to ${device.address}")
+        updateNotification(
+            if (synced) "Synced time to ${device.address}"
+            else "Time sync failed for ${device.address}"
+        )
     }
 
     private suspend fun executeSmartHomeAction(device: BluetoothDevice, rule: ProximityRule, rssi: Int) {
-        if (rule.serviceUuid != null && rule.characteristicUuid != null && rule.writePayloadHex != null) {
-            val manager = getOrCreateGatt(device)
-            manager.state.first { it is LightGattManager.State.Ready }
-
+        val writeSucceeded = if (rule.serviceUuid != null && rule.characteristicUuid != null && rule.writePayloadHex != null) {
             val bytes = rule.writePayloadHex.replace(" ", "").chunked(2)
                 .mapNotNull { it.toIntOrNull(16)?.toByte() }
                 .toByteArray()
 
-            manager.writeCharacteristic(
-                UUID.fromString(rule.serviceUuid),
-                UUID.fromString(rule.characteristicUuid),
-                bytes
-            )
+            runOneShotGatt(device) { manager ->
+                manager.writeCharacteristicAndWait(
+                    UUID.fromString(rule.serviceUuid),
+                    UUID.fromString(rule.characteristicUuid),
+                    bytes
+                )
+            }
+        } else {
+            true
         }
 
         if (rule.showNotification) {
-            sendActionNotification(rule.name, "RSSI ${rssi}dBm — action triggered")
+            sendActionNotification(
+                rule.name,
+                "RSSI ${rssi}dBm — " + if (writeSucceeded) "action triggered" else "action failed"
+            )
         }
     }
 
@@ -259,11 +264,24 @@ class ProximityMonitorService : Service() {
         }
     }
 
-    private fun getOrCreateGatt(device: BluetoothDevice): LightGattManager {
-        return activeConnections.getOrPut(device.address) {
-            LightGattManager(this, device).apply {
-                connect()
-            }
+    /**
+     * Rule actions are one-shot. Use a temporary connection and always close
+     * it, so a triggered rule cannot keep a peripheral occupied after the
+     * write completes or times out.
+     */
+    private suspend fun runOneShotGatt(
+        device: BluetoothDevice,
+        block: suspend (LightGattManager) -> Boolean
+    ): Boolean {
+        val manager = LightGattManager(this, device)
+        return try {
+            manager.connect()
+            val ready = withTimeoutOrNull(GATT_READY_TIMEOUT_MS) {
+                manager.state.first { it is LightGattManager.State.Ready }
+            } != null
+            if (ready) block(manager) else false
+        } finally {
+            runCatching { manager.release() }
         }
     }
 
@@ -310,12 +328,6 @@ class ProximityMonitorService : Service() {
         }
         scanCallback = null
 
-        // Release every GATT connection.
-        activeConnections.values.forEach { manager ->
-            runCatching { manager.release() }
-        }
-        activeConnections.clear()
-
         serviceScope.cancel()
 
         if (wakeLock.isHeld) {
@@ -333,6 +345,9 @@ class ProximityMonitorService : Service() {
 
         /** No usable advertisement from a security key for this long => locked. */
         const val ABSENCE_TIMEOUT_MS = 30_000L
+
+        /** Bound how long a one-shot rule action may spend connecting. */
+        private const val GATT_READY_TIMEOUT_MS = 15_000L
 
         fun start(context: Context) {
             val intent = Intent(context, ProximityMonitorService::class.java)

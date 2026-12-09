@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class LightGattManager(private val context: Context, private val device: BluetoothDevice) {
@@ -57,9 +58,21 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
     private var connectTimeoutJob: Job? = null
     private val connectionTimeoutMs = 15_000L
 
+    // Auto-probing Heart Rate notifications must not cancel a notification the
+    // user just enabled. A generation token makes manual toggles win.
+    private val autoNotifyJobs = ConcurrentHashMap<Pair<UUID, UUID>, Job>()
+    private val autoNotifyGeneration = ConcurrentHashMap<Pair<UUID, UUID>, Int>()
+    private val autoNotifyLock = Any()
+
     private sealed class GattOperation {
         data class Read(val charUuid: UUID, val serviceUuid: UUID) : GattOperation()
-        data class Write(val charUuid: UUID, val serviceUuid: UUID, val data: ByteArray, val type: Int) : GattOperation()
+        data class Write(
+            val charUuid: UUID,
+            val serviceUuid: UUID,
+            val data: ByteArray,
+            val type: Int,
+            val completion: CompletableDeferred<Unit>? = null
+        ) : GattOperation()
         data class EnableNotify(val charUuid: UUID, val serviceUuid: UUID, val enable: Boolean) : GattOperation()
     }
 
@@ -98,6 +111,7 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
                         connectTimeoutJob?.cancel()
+                        cancelAutoNotifyJobs()
                         when (_state.value) {
                             is State.Ready -> _state.value = State.Disconnected
                             is State.Disconnected, is State.Error -> Unit
@@ -160,12 +174,7 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
 
                         when {
                             serviceShort == "180D" && short == "2A37" -> {
-                                // Heart Rate: enable notification for 5s
-                                setNotify(svc.uuid, c.uuid, true)
-                                scope.launch {
-                                    delay(5000)
-                                    setNotify(svc.uuid, c.uuid, false)
-                                }
+                                startAutoHeartRateNotify(svc.uuid, c.uuid)
                             }
                             serviceShort == "1812" && short == "2A4B" && isReadable -> {
                                 // HID Report Map
@@ -189,6 +198,8 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 value: ByteArray,
                 status: Int
             ) {
+                val pending = pendingOperation as? GattOperation.Read ?: return
+                if (pending.charUuid != characteristic.uuid || pending.serviceUuid != characteristic.service.uuid) return
                 updateCharacteristic(characteristic, value, status, "read")
                 completeOperation()
             }
@@ -200,6 +211,8 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 characteristic: BluetoothGattCharacteristic,
                 status: Int
             ) {
+                val pending = pendingOperation as? GattOperation.Read ?: return
+                if (pending.charUuid != characteristic.uuid || pending.serviceUuid != characteristic.service.uuid) return
                 updateCharacteristic(characteristic, characteristic.value ?: ByteArray(0), status, "read")
                 completeOperation()
             }
@@ -209,6 +222,8 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
                 characteristic: BluetoothGattCharacteristic,
                 status: Int
             ) {
+                val pending = pendingOperation as? GattOperation.Write ?: return
+                if (pending.charUuid != characteristic.uuid || pending.serviceUuid != characteristic.service.uuid) return
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     updateCharacteristic(characteristic, characteristic.value, status, "write")
                 } else {
@@ -236,8 +251,10 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
             }
 
             override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                val pending = pendingOperation as? GattOperation.EnableNotify ?: return
+                val char = descriptor.characteristic
+                if (pending.charUuid != char.uuid || pending.serviceUuid != char.service.uuid) return
                 if (status == BluetoothGatt.GATT_SUCCESS) {
-                    val char = descriptor.characteristic
                     val isEnabling = descriptor.value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ||
                             descriptor.value.contentEquals(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
                     updateNotifyState(char, isEnabling)
@@ -253,6 +270,9 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
     @SuppressLint("MissingPermission")
     private fun failConnection(message: String) {
         connectTimeoutJob?.cancel()
+        cancelAutoNotifyJobs()
+        finishPendingWrite()
+        pendingOperation = null
         _state.value = State.Error(message)
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
@@ -279,9 +299,65 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
         enqueue(GattOperation.Write(charUuid, serviceUuid, data, type))
     }
 
+    /**
+     * Writes a value and suspends until the GATT callback or the operation
+     * timeout completes it. Used by one-shot rule actions so their temporary
+     * connection can be released safely afterwards.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun writeCharacteristicAndWait(
+        serviceUuid: UUID,
+        charUuid: UUID,
+        data: ByteArray,
+        type: Int = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT,
+        timeoutMs: Long = 5_000L
+    ): Boolean {
+        val completion = CompletableDeferred<Unit>()
+        enqueue(GattOperation.Write(charUuid, serviceUuid, data, type, completion))
+        return withTimeoutOrNull(timeoutMs) {
+            completion.await()
+            true
+        } ?: false
+    }
+
     @SuppressLint("MissingPermission")
     fun setNotify(serviceUuid: UUID, charUuid: UUID, enable: Boolean) {
-        enqueue(GattOperation.EnableNotify(charUuid, serviceUuid, enable))
+        val key = serviceUuid to charUuid
+        synchronized(autoNotifyLock) {
+            // A user toggle supersedes the automatic five-second HR probe.
+            autoNotifyGeneration.merge(key, 1) { old, _ -> old + 1 }
+            autoNotifyJobs.remove(key)?.cancel()
+            enqueue(GattOperation.EnableNotify(charUuid, serviceUuid, enable))
+        }
+    }
+
+    private fun startAutoHeartRateNotify(serviceUuid: UUID, charUuid: UUID) {
+        val key = serviceUuid to charUuid
+        synchronized(autoNotifyLock) {
+            val generation = autoNotifyGeneration.merge(key, 1) { old, _ -> old + 1 } ?: 1
+            autoNotifyJobs.remove(key)?.cancel()
+            enqueue(GattOperation.EnableNotify(charUuid, serviceUuid, true))
+            autoNotifyJobs[key] = scope.launch {
+                delay(5_000)
+                synchronized(autoNotifyLock) {
+                    // The check and disable enqueue must be atomic with a
+                    // manual toggle, otherwise a late disable could land
+                    // behind the user's enable.
+                    if (autoNotifyGeneration[key] == generation) {
+                        autoNotifyJobs.remove(key)
+                        enqueue(GattOperation.EnableNotify(charUuid, serviceUuid, false))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelAutoNotifyJobs() {
+        synchronized(autoNotifyLock) {
+            autoNotifyJobs.values.forEach { it.cancel() }
+            autoNotifyJobs.clear()
+            autoNotifyGeneration.clear()
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -367,8 +443,13 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
 
     private fun completeOperation() {
         timeoutJob?.cancel()
+        finishPendingWrite()
         pendingOperation = null
         doNextOperation()
+    }
+
+    private fun finishPendingWrite() {
+        (pendingOperation as? GattOperation.Write)?.completion?.complete(Unit)
     }
 
     private fun findChar(g: BluetoothGatt, svcUuid: UUID, charUuid: UUID): BluetoothGattCharacteristic? {
@@ -427,8 +508,10 @@ class LightGattManager(private val context: Context, private val device: Bluetoo
     @SuppressLint("MissingPermission")
     fun disconnect() {
         connectTimeoutJob?.cancel()
+        cancelAutoNotifyJobs()
         operationQueue.clear()
         timeoutJob?.cancel()
+        finishPendingWrite()
         pendingOperation = null
         val active = gatt
         if (active == null) {
