@@ -621,11 +621,10 @@ private fun InteractiveCharacteristicRow(
 
     if (showWriteDialog) {
         WriteValueDialog(
+            characteristicName = resolvedName,
+            characteristicUuid = characteristic.uuid,
             onDismiss = { showWriteDialog = false },
-            onSubmit = { hexString ->
-                val bytes = hexString.replace(" ", "").chunked(2)
-                    .mapNotNull { it.toIntOrNull(16)?.toByte() }
-                    .toByteArray()
+            onSubmit = { bytes ->
                 if (bytes.isNotEmpty()) {
                     gattManager?.writeCharacteristic(serviceUuid, characteristic.uuid, bytes)
                 }
@@ -762,21 +761,63 @@ private fun ValueDisplay(bytes: ByteArray, decodedValue: String?) {
     }
 }
 
+private enum class WriteInputMode { HEX, TEXT }
+
+// Standard names and other string values are UTF-8 text, so those start in Text mode.
+private val TEXT_WRITE_UUIDS = setOf("2A00", "2A24", "2A25", "2A26", "2A27", "2A28", "2A29")
+
 @Composable
 private fun WriteValueDialog(
+    characteristicName: String,
+    characteristicUuid: UUID,
     onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit
+    onSubmit: (ByteArray) -> Unit
 ) {
+    var mode by remember(characteristicUuid) {
+        mutableStateOf(
+            if (BleUuidResolver.shortUuid(characteristicUuid) in TEXT_WRITE_UUIDS) WriteInputMode.TEXT
+            else WriteInputMode.HEX
+        )
+    }
     var text by remember { mutableStateOf("") }
+
+    val bytes: ByteArray? = when (mode) {
+        WriteInputMode.HEX -> parseHexBytes(text)
+        WriteInputMode.TEXT -> if (text.isEmpty()) null else text.toByteArray(Charsets.UTF_8)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1A1A23),
-        title = { Text("Write Hex Value", color = Color.White) },
+        title = { Text("Write Value", color = Color.White) },
         text = {
             Column {
                 Text(
-                    "Enter hex bytes (e.g. 01 FF A4)",
+                    text = "$characteristicName · ${BleUuidResolver.fullShortForm(characteristicUuid)}",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChipStyled("Hex", mode == WriteInputMode.HEX) {
+                        if (mode != WriteInputMode.HEX) {
+                            mode = WriteInputMode.HEX
+                            text = ""
+                        }
+                    }
+                    FilterChipStyled("Text", mode == WriteInputMode.TEXT) {
+                        if (mode != WriteInputMode.TEXT) {
+                            mode = WriteInputMode.TEXT
+                            text = ""
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = when (mode) {
+                        WriteInputMode.HEX -> "Enter hex bytes (e.g. 01 FF A4)"
+                        WriteInputMode.TEXT -> "Enter plain text (e.g. DuoEK 9999)"
+                    },
                     fontSize = 12.sp,
                     color = TextMuted
                 )
@@ -784,19 +825,57 @@ private fun WriteValueDialog(
                 TextField(
                     value = text,
                     onValueChange = { text = it },
+                    placeholder = {
+                        Text(
+                            text = if (mode == WriteInputMode.HEX) "01 FF A4" else "DuoEK 9999",
+                            fontSize = 12.sp,
+                            color = TextMuted
+                        )
+                    },
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color(0xFF0F0F15),
                         unfocusedContainerColor = Color(0xFF0F0F15),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White
                     ),
-                    textStyle = TextStyle(fontFamily = FontFamily.Monospace)
+                    textStyle = TextStyle(
+                        fontFamily = if (mode == WriteInputMode.HEX) FontFamily.Monospace else FontFamily.Default,
+                        fontSize = 14.sp
+                    )
                 )
+
+                val count = bytes?.size ?: 0
+                when {
+                    bytes == null && text.isNotEmpty() -> Text(
+                        text = "Use pairs of hex digits, e.g. 01 FF A4",
+                        fontSize = 11.sp,
+                        color = Color(0xFFFFB74D),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    count > 20 -> Text(
+                        text = "$count bytes. The default packet holds 20 bytes, so a longer value may be cut off.",
+                        fontSize = 11.sp,
+                        color = Color(0xFFFFB74D),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    count > 0 -> Text(
+                        text = "$count bytes",
+                        fontSize = 11.sp,
+                        color = TextMuted,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(text); onDismiss() }) {
-                Text("Write", color = Color(0xFF8C9EFF))
+            TextButton(
+                onClick = { bytes?.let { onSubmit(it); onDismiss() } },
+                enabled = bytes != null && bytes.isNotEmpty()
+            ) {
+                Text(
+                    text = "Write",
+                    color = if (bytes != null && bytes.isNotEmpty()) Color(0xFF8C9EFF) else TextMuted
+                )
             }
         },
         dismissButton = {
@@ -805,6 +884,21 @@ private fun WriteValueDialog(
             }
         }
     )
+}
+
+// Returns null on bad input so the Write button stays disabled.
+private fun parseHexBytes(input: String): ByteArray? {
+    val cleaned = input.filter { !it.isWhitespace() && it != ':' && it != '-' && it != ',' }
+    if (cleaned.isEmpty()) return ByteArray(0)
+    if (cleaned.length % 2 != 0) return null
+    val out = ByteArray(cleaned.length / 2)
+    for (i in out.indices) {
+        val hi = Character.digit(cleaned[i * 2], 16)
+        val lo = Character.digit(cleaned[i * 2 + 1], 16)
+        if (hi < 0 || lo < 0) return null
+        out[i] = ((hi shl 4) or lo).toByte()
+    }
+    return out
 }
 
 private fun Char.isPrintable(): Boolean = this.code in 32..126 || this.code == 10 || this.code == 13
